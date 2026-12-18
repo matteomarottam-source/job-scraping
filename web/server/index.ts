@@ -30,10 +30,19 @@ if (fs.existsSync(DIST)) {
 }
 
 const port = Number(values.port)
-serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, () => {
+const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, () => {
   const url = `http://127.0.0.1:${port}`
   console.log(`\n  jobhunt è aperto su ${url}  (Ctrl+C per chiudere)\n`)
   if (!values['no-browser'] && fs.existsSync(DIST)) {
     spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
   }
+})
+
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code !== 'EADDRINUSE') throw err
+  console.error(
+    `\n  La porta ${port} è già occupata: probabilmente jobhunt (o la vecchia dashboard) è già aperto.\n` +
+      `  Chiudi l'altro terminale con Ctrl+C, oppure usa un'altra porta: npm start -- --port ${port + 1}\n`,
+  )
+  process.exit(1)
 })
