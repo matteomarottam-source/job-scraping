@@ -1,0 +1,25 @@
+# Selection spec: references master ids only; the builder refuses anything else.
+header: [email, linkedin, github, location]
+summary: >-
+  MSc Data Science student who turns analyses into tested, reproducible software.
+  Seeking a 6-month internship from spring 2027, open to relocation across Europe.
+sections:
+  - kind: experience
+    title: Experience
+    entries:
+      - id: acme
+        bullets: [acme_pipeline]
+  - kind: education
+    title: Education
+    entries:
+      - id: msc
+        extra: [coursework]
+  - kind: skills
+    title: Skills
+    groups:
+      - label: Data
+        items: ["Python (pandas, NumPy)", SQL, scikit-learn]
+      - label: Engineering
+        items: [pytest, Git]
+      - label: Languages
+        from: languages

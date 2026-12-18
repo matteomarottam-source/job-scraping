@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "jobhunt",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "jobhunt", "--no-browser"],
+      "port": 8765
+    }
+  ]
+}

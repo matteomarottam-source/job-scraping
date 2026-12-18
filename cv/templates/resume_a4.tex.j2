@@ -1,0 +1,106 @@
+%-------------------------
+% Resume in LaTeX — based on Jake Gutierrez's template (MIT), adapted to A4.
+% GENERATED FILE: edit cv/templates/resume_a4.tex.j2 and the master profile, not this file.
+% Jinja delimiters: backslash-VAR for values, backslash-BLOCK for logic.
+%-------------------------
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\input{glyphtounicode}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+% Margins (A4)
+\addtolength{\oddsidemargin}{-0.55in}
+\addtolength{\evensidemargin}{-0.55in}
+\addtolength{\textwidth}{1.1in}
+\addtolength{\topmargin}{-.6in}
+\addtolength{\textheight}{1.2in}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+% Machine-readable / ATS-parsable PDF
+\pdfgentounicode=1
+
+\newcommand{\resumeItem}[1]{\item\small{{#1 \vspace{-2pt}}}}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+\begin{document}
+
+%----------HEADING----------
+\begin{center}
+    \textbf{\Huge \scshape \VAR{header.name}} \\ \vspace{1pt}
+    \small \VAR{header.contacts | join(" $|$ ")}
+\end{center}
+
+\BLOCK{if summary}
+%-----------SUMMARY-----------
+\section{\VAR{summary_title}}
+\small{\VAR{summary}}
+\BLOCK{endif}
+
+\BLOCK{for section in sections}
+%-----------\VAR{section.title | upper}-----------
+\section{\VAR{section.title}}
+\BLOCK{if section.kind == "skills"}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{
+\BLOCK{for group in section.groups}
+     \textbf{\VAR{group.label}}{: \VAR{group.skills | join(", ")}}\BLOCK{if not loop.last} \\\BLOCK{endif}
+
+\BLOCK{endfor}
+    }}
+ \end{itemize}
+\BLOCK{else}
+  \resumeSubHeadingListStart
+\BLOCK{for e in section.entries}
+    \resumeSubheading
+      {\VAR{e.org}}{\VAR{e.location}}
+      {\VAR{e.title}}{\VAR{e.dates}}
+\BLOCK{if e.bullets}
+      \resumeItemListStart
+\BLOCK{for b in e.bullets}
+        \resumeItem{\VAR{b}}
+\BLOCK{endfor}
+      \resumeItemListEnd
+\BLOCK{endif}
+\BLOCK{endfor}
+  \resumeSubHeadingListEnd
+\BLOCK{endif}
+\BLOCK{endfor}
+
+\end{document}

@@ -1,0 +1,79 @@
+"""Job boards through JobSpy, as a guest (never logged in), at low volume.
+
+Each run takes the next `queries_per_run` (term x location) pairs from config/search.yaml
+in rotation, so over a few runs everything is covered without hammering any site.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass
+
+from ..models import Job
+
+
+@dataclass
+class Query:
+    term: str
+    location: str
+    country_indeed: str
+
+
+def build_queries(cfg: dict) -> list[Query]:
+    return [Query(term, loc["location"], loc.get("country_indeed", ""))
+            for loc in cfg.get("locations", []) for term in cfg.get("terms", [])]
+
+
+def _clean(value) -> str:
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return ""
+    return str(value).strip()
+
+
+def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
+    try:
+        from jobspy import scrape_jobs
+    except ImportError as e:
+        raise RuntimeError("JobSpy is not installed: uv sync --extra jobspy") from e
+
+    sites = list(cfg.get("sites", ["indeed", "linkedin"]))
+    low, high = cfg.get("delay_seconds", [5, 10])
+    for i, q in enumerate(queries):
+        if i:
+            time.sleep(random.uniform(low, high))
+        use_sites = [s for s in sites if s != "indeed" or q.country_indeed]
+        if not use_sites:
+            continue
+        try:
+            df = scrape_jobs(
+                site_name=use_sites, search_term=q.term, location=q.location,
+                country_indeed=q.country_indeed or "usa", results_wanted=cfg.get("results_per_query", 15),
+                hours_old=cfg.get("hours_old", 336), fetch_description=False,
+                description_format="plain", verbose=0,
+            )
+        except Exception as e:  # one failing board must not stop the run
+            log(f"  jobspy '{q.term}' @ {q.location}: {type(e).__name__}: {e}")
+            continue
+        for site, err in (df.attrs.get("errors") or {}).items():
+            log(f"  jobspy {site} '{q.term}' @ {q.location}: {err}")
+            # a 429 means the site is throttling us: leave it alone for the rest of the run
+            if "429" in str(err) and site in sites:
+                sites.remove(site)
+                log(f"  jobspy {site}: limite raggiunto, salto {site} fino alla prossima raccolta")
+        log(f"  jobspy '{q.term}' @ {q.location}: {len(df)} annunci")
+        for r in df.to_dict("records"):
+            site = _clean(r.get("site")) or "board"
+            remote = r.get("is_remote")
+            yield Job(
+                source=f"jobspy:{site}", source_id=_clean(r.get("id")) or _clean(r.get("job_url")),
+                company=_clean(r.get("company")) or "?", title=_clean(r.get("title")),
+                url=_clean(r.get("job_url")), apply_url=_clean(r.get("job_url_direct")),
+                locations=[_clean(r.get("location"))] if _clean(r.get("location")) else [q.location],
+                remote=bool(remote) if isinstance(remote, bool) else None,
+                description=_clean(r.get("description")), employment_type=_clean(r.get("job_type")),
+                level_hint=_clean(r.get("job_level")).lower().replace(" ", "_"),
+                posted_at=_clean(r.get("date_posted"))[:10],
+            )

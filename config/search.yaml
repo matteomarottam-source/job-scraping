@@ -1,0 +1,31 @@
+# What JobSpy searches on job boards (guest access, no login).
+# Every run uses the next `queries_per_run` pairs (term x location) in rotation.
+jobspy:
+  sites: [linkedin, indeed]
+  results_per_query: 15
+  hours_old: 336            # last 14 days
+  queries_per_run: 10
+  delay_seconds: [5, 10]    # pause between two queries
+  terms:
+    - AI engineer intern
+    - machine learning intern
+    - data science intern
+    - LLM intern
+    - AI graduate program
+    - junior machine learning engineer
+    - AI product intern
+  locations:                # priority: EU, Switzerland, Nordics, Portugal; UK after
+    - {location: Germany, country_indeed: germany}
+    - {location: Netherlands, country_indeed: netherlands}
+    - {location: Switzerland, country_indeed: switzerland}
+    - {location: France, country_indeed: france}
+    - {location: Spain, country_indeed: spain}
+    - {location: Portugal, country_indeed: portugal}
+    - {location: Sweden, country_indeed: sweden}
+    - {location: Denmark, country_indeed: denmark}
+    - {location: Ireland, country_indeed: ireland}
+    - {location: Belgium, country_indeed: belgium}
+    - {location: Austria, country_indeed: austria}
+    - {location: Finland, country_indeed: finland}
+    - {location: Norway, country_indeed: norway}
+    - {location: United Kingdom, country_indeed: uk}

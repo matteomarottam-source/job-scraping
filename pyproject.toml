@@ -1,0 +1,36 @@
+[project]
+name = "jobhunt"
+version = "0.1.0"
+description = "Job search agent: scrape offers, score them and tailor a LaTeX CV from a grounded master profile"
+requires-python = ">=3.12"
+dependencies = [
+    "pyyaml>=6.0",
+    "jinja2>=3.1",
+    "certifi>=2026.11.20",
+    "fastapi>=0.168.3",
+    "uvicorn>=0.30",
+    "markdown-it-py>=4.4.0",
+]
+
+[project.scripts]
+jobhunt-cv = "jobhunt.cv.cli:main"
+jobhunt-jobs = "jobhunt.jobs.cli:main"
+jobhunt = "jobhunt.app.server:main"
+
+[project.optional-dependencies]
+jobspy = [
+    "python-jobspy>=1.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jobhunt"]

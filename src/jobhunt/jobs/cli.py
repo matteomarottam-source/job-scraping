@@ -1,0 +1,329 @@
+"""Collect, score and browse job postings.
+
+    uv run jobhunt-jobs collect                 # company ATS boards + JobSpy rotation
+    uv run jobhunt-jobs collect --only ats      # only the companies in config/companies.yaml
+    uv run jobhunt-jobs list                    # best open matches, not yet handled
+    uv run jobhunt-jobs show 42                 # full posting, score reasons and flags
+    uv run jobhunt-jobs set 42 shortlisted      # new|shortlisted|prepared|applied|interview|offer|rejected|ignored
+    uv run jobhunt-jobs prepare 42              # application folder with job.md (used by /tailor)
+    uv run jobhunt-jobs discover helsing deepl  # which public ATS board a company uses
+    uv run jobhunt-jobs rescore                 # after changing the scoring rules
+    uv run jobhunt-jobs export jobs.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import re
+import sys
+import textwrap
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import yaml
+
+from . import db
+from .companies import Company, load_companies
+from .http import FetchError
+from .score import assess, title_gate
+from .sources.ats import FETCHERS, probe
+from .sources.jobspy_source import build_queries, run_queries
+
+ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_DB = ROOT / "data" / "jobs.db"
+DEFAULT_COMPANIES = ROOT / "config" / "companies.yaml"
+DEFAULT_SEARCH = ROOT / "config" / "search.yaml"
+
+
+def _fetch_board(c: Company):
+    try:
+        return c, list(FETCHERS[c.ats](c, title_gate)), None
+    except FetchError as e:
+        return c, [], str(e)
+    except Exception as e:  # a malformed board must not stop the run
+        return c, [], f"{type(e).__name__}: {e}"
+
+
+def cmd_collect(args) -> int:
+    conn = db.connect(args.db)
+    started = db.now_iso()
+    stats = {"fetched": 0, "kept": 0, "new": 0}
+    errors: list[str] = []
+    new_ids: list[int] = []
+
+    def store(job) -> None:
+        stats["fetched"] += 1
+        if not job.title or not title_gate(job.title, job.level_hint):
+            return
+        a = assess(job)
+        outcome = db.upsert(conn, job, a, started)
+        if a.keep:
+            stats["kept"] += 1
+            if outcome == "new":
+                stats["new"] += 1
+                new_ids.append(conn.execute("SELECT id FROM jobs WHERE source=? AND source_id=?",
+                                            (job.source, job.source_id)).fetchone()["id"])
+
+    if args.only in (None, "ats"):
+        companies = load_companies(args.companies)
+        if args.company:
+            companies = [c for c in companies if args.company.lower() in c.name.lower()]
+        print(f"Bacheche aziendali: {len(companies)}")
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for c, jobs, err in ex.map(_fetch_board, companies):
+                if err:
+                    errors.append(f"{c.name} ({c.ats}/{c.token}): {err}")
+                    print(f"  ! {c.name}: {err}")
+                    continue
+                for job in jobs:
+                    store(job)
+                if c.ats != "smartrecruiters":  # SR is searched, not read in full
+                    db.mark_closed(conn, c.ats, c.name, {j.source_id for j in jobs})
+                conn.commit()
+
+    if args.only in (None, "jobspy"):
+        cfg = (yaml.safe_load(Path(args.search).read_text(encoding="utf-8")) or {}).get("jobspy", {})
+        queries = build_queries(cfg)
+        if queries:
+            n = min(args.jobspy_queries or cfg.get("queries_per_run", 10), len(queries))
+            start = int(db.get_meta(conn, "jobspy_offset", "0")) % len(queries)
+            batch = [queries[(start + i) % len(queries)] for i in range(n)]
+            print(f"JobSpy: ricerche {start + 1}-{start + n} di {len(queries)} (a rotazione)")
+            try:
+                for job in run_queries(batch, cfg):
+                    store(job)
+                conn.commit()
+            except RuntimeError as e:
+                errors.append(str(e))
+                print(f"  ! {e}")
+            db.set_meta(conn, "jobspy_offset", str((start + n) % len(queries)))
+
+    conn.execute("INSERT INTO runs(started, finished, scope, fetched, kept, new, errors) VALUES(?,?,?,?,?,?,?)",
+                 (started, db.now_iso(), args.only or "all", stats["fetched"], stats["kept"], stats["new"],
+                  json.dumps(errors, ensure_ascii=False)))
+    conn.commit()
+    print(f"\nLetti {stats['fetched']} annunci, {stats['kept']} pertinenti, {stats['new']} nuovi"
+          + (f", {len(errors)} errori" if errors else "") + ".")
+    if new_ids:
+        rows = conn.execute(f"SELECT * FROM jobs WHERE id IN ({','.join('?' * len(new_ids))}) "
+                            "ORDER BY score DESC LIMIT 20", new_ids).fetchall()
+        print("\nMigliori nuovi:")
+        _print_table(rows)
+    return 0
+
+
+def _print_table(rows) -> None:
+    if not rows:
+        print("  (nessun annuncio)")
+        return
+    for r in rows:
+        countries = ",".join(json.loads(r["countries"] or "[]")[:3]) or "?"
+        flags = json.loads(r["flags"] or "[]")
+        title = textwrap.shorten(r["title"], 52, placeholder="…")
+        company = textwrap.shorten(r["company"], 20, placeholder="…")
+        print(f"{r['id']:>5}  {r['score']:>3}  {r['level'][:5]:<5} {r['track']:<10} {r['tier']:<2} "
+              f"{countries:<9} {company:<20} {title}")
+        if flags:
+            print(f"{'':>17}⚑ {'; '.join(flags)}")
+
+
+def cmd_list(args) -> int:
+    conn = db.connect(args.db)
+    where, params = ["keep=1", "score>=?"], [args.min_score]
+    if not args.closed:
+        where.append("active=1")
+    if args.status != "all":
+        where.append("status=?"); params.append(args.status)
+    for col, val in (("track", args.track), ("level", args.level), ("tier", args.tier)):
+        if val:
+            where.append(f"{col}=?"); params.append(val)
+    if args.company:
+        where.append("company LIKE ?"); params.append(f"%{args.company}%")
+    rows = conn.execute(f"SELECT * FROM jobs WHERE {' AND '.join(where)} "
+                        "ORDER BY score DESC, posted_at DESC LIMIT ?", [*params, args.limit]).fetchall()
+    total = conn.execute(f"SELECT COUNT(*) FROM jobs WHERE {' AND '.join(where)}", params).fetchone()[0]
+    print(f"{'id':>5}  {'pt':>3}  livel tipo       zona paesi     azienda              titolo")
+    _print_table(rows)
+    print(f"\n{len(rows)} di {total} annunci (filtri: stato={args.status}, punteggio>={args.min_score})")
+    return 0
+
+
+def cmd_show(args) -> int:
+    conn = db.connect(args.db)
+    r = conn.execute("SELECT * FROM jobs WHERE id=?", (args.id,)).fetchone()
+    if r is None:
+        print(f"Nessun annuncio con id {args.id}", file=sys.stderr)
+        return 1
+    print(f"#{r['id']}  {r['title']} — {r['company']}")
+    print(f"Fonte: {r['source']} · pubblicato {r['posted_at'] or '?'} · stato {r['status']}"
+          + ("" if r["active"] else " · CHIUSO"))
+    print(f"Sedi: {'; '.join(json.loads(r['locations'] or '[]')) or '?'}  (zona {r['tier']})")
+    print(f"Link: {r['url']}")
+    if r["apply_url"] and r["apply_url"] != r["url"]:
+        print(f"Candidatura: {r['apply_url']}")
+    print(f"\nPunteggio {r['score']} ({r['level']}, {r['track']})" + (f" — scartato: {r['rejected']}" if r["rejected"] else ""))
+    for reason in json.loads(r["reasons"] or "[]"):
+        print(f"  {reason}")
+    flags = json.loads(r["flags"] or "[]")
+    if flags:
+        print("Attenzione: " + "; ".join(flags))
+    if r["notes"]:
+        print(f"Note: {r['notes']}")
+    desc = r["description"] or "(descrizione non disponibile: apri il link)"
+    print("\n" + (desc if args.full else textwrap.shorten(desc.replace("\n", " "), 1500, placeholder=" … [--full]")))
+    return 0
+
+
+def cmd_set(args) -> int:
+    conn = db.connect(args.db)
+    if not db.set_status(conn, args.id, args.status, args.note):
+        print(f"Nessun annuncio con id {args.id}", file=sys.stderr)
+        return 1
+    print(f"#{args.id} → {args.status}")
+    return 0
+
+
+def _slug(text: str, width: int = 40) -> str:
+    return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")[:width].strip("-") or "x"
+
+
+def application_dir(r) -> Path:
+    return ROOT / "output" / "candidature" / f"{r['id']}_{_slug(r['company'], 25)}_{_slug(r['title'])}"
+
+
+def job_markdown(r) -> str:
+    """The posting as the /tailor skill reads it."""
+    locs = "; ".join(json.loads(r["locations"] or "[]")) or "?"
+    lines = [
+        f"# {r['title']} — {r['company']}", "",
+        f"- id: {r['id']}",
+        f"- fonte: {r['source']} · pubblicato: {r['posted_at'] or '?'} · categoria azienda: {r['company_category'] or '?'}",
+        f"- sedi: {locs} (zona {r['tier']}, paesi {', '.join(json.loads(r['countries'] or '[]')) or '?'})",
+        f"- link: {r['url']}",
+    ]
+    if r["apply_url"] and r["apply_url"] != r["url"]:
+        lines.append(f"- candidatura: {r['apply_url']}")
+    lines += [f"- punteggio: {r['score']} ({r['level']}, {r['track']})", ""]
+    lines += ["## Motivi del punteggio", *[f"- {x}" for x in json.loads(r["reasons"] or "[]")], ""]
+    flags = json.loads(r["flags"] or "[]")
+    if flags:
+        lines += ["## Attenzione", *[f"- {x}" for x in flags], ""]
+    lines += ["## Descrizione", "", r["description"] or
+              "DESCRIZIONE ASSENTE: incolla qui il testo dell'annuncio preso dal link."]
+    return "\n".join(lines) + "\n"
+
+
+def cmd_prepare(args) -> int:
+    conn = db.connect(args.db)
+    r = conn.execute("SELECT * FROM jobs WHERE id=?", (args.id,)).fetchone()
+    if r is None:
+        print(f"Nessun annuncio con id {args.id}", file=sys.stderr)
+        return 1
+    out = application_dir(r)
+    out.mkdir(parents=True, exist_ok=True)
+    job_md = out / "job.md"
+    if job_md.exists() and not args.force:
+        print(f"{job_md} esiste già (uso quello; --force per riscriverlo)", file=sys.stderr)
+    else:
+        job_md.write_text(job_markdown(r), encoding="utf-8")
+    if not r["description"]:
+        print("ATTENZIONE: annuncio senza descrizione: va incollata in job.md", file=sys.stderr)
+    print(out)
+    return 0
+
+
+def cmd_rescore(args) -> int:
+    conn = db.connect(args.db)
+    n = 0
+    for r in conn.execute("SELECT * FROM jobs").fetchall():
+        job = db.row_to_job(r)
+        db.upsert(conn, job, assess(job), r["last_seen"])
+        n += 1
+    conn.commit()
+    print(f"Ricalcolati {n} annunci.")
+    return 0
+
+
+def cmd_discover(args) -> int:
+    for slug in args.slugs:
+        hits = probe(slug)
+        if not hits:
+            print(f"{slug}: nessuna bacheca pubblica trovata (prova altre grafie, o lascia fare a JobSpy)")
+        for ats, region, n in hits:
+            extra = f"\n    region: {region}" if region else ""
+            print(f"{slug}: {ats}{' (EU)' if region else ''}, {n} annunci aperti → in companies.yaml:\n"
+                  f"  - name: {slug}\n    ats: {ats}\n    token: {slug}{extra}\n    category: ")
+    return 0
+
+
+def cmd_export(args) -> int:
+    conn = db.connect(args.db)
+    rows = conn.execute("SELECT id, score, status, level, track, tier, countries, company, title, url, "
+                        "posted_at, flags FROM jobs WHERE keep=1 AND active=1 ORDER BY score DESC").fetchall()
+    with open(args.path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(rows[0].keys() if rows else [])
+        w.writerows([tuple(r) for r in rows])
+    print(f"{len(rows)} annunci → {args.path}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="jobhunt-jobs", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--db", type=Path, default=DEFAULT_DB)
+    sub = p.add_subparsers(dest="command", required=True)
+
+    c = sub.add_parser("collect", help="fetch new postings")
+    c.add_argument("--only", choices=["ats", "jobspy"])
+    c.add_argument("--company", help="only companies whose name contains this")
+    c.add_argument("--companies", type=Path, default=DEFAULT_COMPANIES)
+    c.add_argument("--search", type=Path, default=DEFAULT_SEARCH)
+    c.add_argument("--jobspy-queries", type=int, help="override queries_per_run")
+    c.set_defaults(func=cmd_collect)
+
+    ls = sub.add_parser("list", help="show the best matches")
+    ls.add_argument("--min-score", type=int, default=50)
+    ls.add_argument("--status", default="new", choices=[*db.STATUSES, "all"])
+    ls.add_argument("--track", choices=["ai_eng", "ai_product", "data", "product", "swe"])
+    ls.add_argument("--level", choices=["internship", "graduate", "unknown"])
+    ls.add_argument("--tier", choices=["A", "B", "C", "IT", "?"])
+    ls.add_argument("--company")
+    ls.add_argument("--limit", type=int, default=30)
+    ls.add_argument("--closed", action="store_true", help="include postings no longer online")
+    ls.set_defaults(func=cmd_list)
+
+    s = sub.add_parser("show", help="one posting in full")
+    s.add_argument("id", type=int)
+    s.add_argument("--full", action="store_true")
+    s.set_defaults(func=cmd_show)
+
+    st = sub.add_parser("set", help="change the status of a posting")
+    st.add_argument("id", type=int)
+    st.add_argument("status", choices=db.STATUSES)
+    st.add_argument("--note")
+    st.set_defaults(func=cmd_set)
+
+    pr = sub.add_parser("prepare", help="create the application folder for /tailor")
+    pr.add_argument("id", type=int)
+    pr.add_argument("--force", action="store_true", help="rewrite job.md even if it exists")
+    pr.set_defaults(func=cmd_prepare)
+
+    sub.add_parser("rescore", help="recompute scores").set_defaults(func=cmd_rescore)
+
+    d = sub.add_parser("discover", help="find a company's public ATS board")
+    d.add_argument("slugs", nargs="+")
+    d.set_defaults(func=cmd_discover)
+
+    e = sub.add_parser("export", help="CSV of open relevant postings")
+    e.add_argument("path", type=Path)
+    e.set_defaults(func=cmd_export)
+
+    args = p.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

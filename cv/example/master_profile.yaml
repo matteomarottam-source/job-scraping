@@ -1,0 +1,64 @@
+# Example master profile (a fictional person). Copy it to cv/master/master_profile.yaml and
+# replace everything with your own facts: the tools only ever select and rephrase what is here.
+personal:
+  name: Alex Example
+  email: alex@example.com
+  linkedin: linkedin.com/in/alex-example
+  github: github.com/alex-example
+  location: "Milan, Italy · Open to relocation"
+
+summary_fragments:
+  availability:
+    internship: "Seeking a 6-month internship from spring 2027, open to relocation across Europe"
+
+application_facts:
+  citizenship: "Italian (EU citizen)"
+  work_authorization:
+    eu_eea: "EU citizen: no work permit or sponsorship needed"
+    uk: "Would need a visa"
+  graduation: "MSc expected March 2027"
+  earliest_start: "Spring 2027"
+  duration: "6 months"
+  relocation: "Yes, anywhere in Europe"
+  notice_period: "None"
+  salary_expectation: "Open; in line with your standard internship compensation"
+
+experience:
+  - id: acme
+    org: Acme Analytics
+    location: Milan, Italy
+    title: Data Science Intern
+    dates: { start: 2026-03, end: 2026-08 }
+    items:
+      - id: acme_pipeline
+        star:
+          situation: "Churn analyses lived in notebooks nobody could rerun."
+          task: "Make them reproducible."
+          action: "Rewrote them as a tested Python package with a single entry point."
+          result: "42 tests; the monthly report now runs in one command."
+        metrics:
+          - { value: "42 tests", confidential: false }
+          - { value: "churn AUC 0.81", confidential: true }
+        skills: [Python, pandas, pytest, scikit-learn]
+        cv_bullets:
+          safe: "Turned churn notebooks into a tested Python package (42 tests) that rebuilds the monthly report in one command."
+          tech: "Packaged churn analyses into a reproducible scikit-learn pipeline with 42 pytest tests."
+        interview_story: "From notebooks to a package"
+
+education:
+  - id: msc
+    org: Example University
+    location: Milan, Italy
+    degree: MSc in Data Science
+    grade: "GPA 28/30"
+    dates: { start: 2025-09, end: 2027-03 }
+    coursework: [Machine Learning, Databases]
+
+skills:
+  programming: ["Python (pandas, NumPy)", SQL]
+  data_ml: [scikit-learn]
+  software_eng: [pytest, Git]
+
+languages:
+  - { lang: Italian, level: Native }
+  - { lang: English, level: C1 }

@@ -1,0 +1,219 @@
+from datetime import date
+
+import pytest
+
+from jobhunt.jobs import db
+from jobhunt.jobs.companies import Company
+from jobhunt.jobs.location import best_tier, detect_countries
+from jobhunt.jobs.models import Job
+from jobhunt.jobs.score import assess, level_of, title_gate, track_of
+from jobhunt.jobs.sources import ats
+from jobhunt.jobs.text import html_to_text
+
+TODAY = date(2026, 12, 18)
+
+
+def job(title, desc="", locs=("Berlin, Germany",), **kw):
+    return Job(source=kw.pop("source", "greenhouse"), source_id=kw.pop("source_id", "1"),
+               company=kw.pop("company", "Acme"), title=title, url="https://x", locations=list(locs),
+               description=desc, posted_at=kw.pop("posted_at", "2026-12-10"), **kw)
+
+
+# ---- location
+@pytest.mark.parametrize("locs, hints, expected", [
+    (["Berlin, Germany"], [], ["DE"]),
+    (["San Francisco, CA | New York City, NY"], [], ["US"]),
+    (["London; Paris"], [], ["GB", "FR"]),
+    (["Zürich"], [], ["CH"]),
+    (["Remote"], ["PT"], ["PT"]),
+    (["Lisboa, Portugal"], [], ["PT"]),
+])
+def test_detect_countries(locs, hints, expected):
+    assert detect_countries(locs, hints) == expected
+
+
+def test_tiers():
+    assert best_tier(["GB", "FR"]) == "A"
+    assert best_tier(["GB"]) == "B"
+    assert best_tier(["US"]) == "C"
+    assert best_tier(["IT"]) == "IT"
+    assert best_tier([], ["Remote - Europe"]) == "A"
+    assert best_tier([], ["Somewhere"]) == "?"
+
+
+# ---- title rules
+@pytest.mark.parametrize("title, level, track", [
+    ("Machine Learning Intern", "internship", "ai_eng"),
+    ("Praktikum KI / Data Science (m/w/d)", "internship", "ai_eng"),
+    ("Graduate Data Scientist", "graduate", "ai_eng"),
+    ("AI Solutions Engineer", "unknown", "ai_product"),
+    ("Junior Data Analyst", "graduate", "data"),
+    ("Associate Product Manager", "graduate", "product"),
+    ("Stage - Ingénieur IA", "internship", "ai_eng"),
+])
+def test_level_and_track(title, level, track):
+    assert level_of(title) == level
+    assert track_of(title) == track
+
+
+@pytest.mark.parametrize("title, ok", [
+    ("Senior Machine Learning Engineer", False),
+    ("Staff Software Engineer", False),
+    ("Account Executive", False),
+    ("Software Engineer", False),           # generic, no level
+    ("Software Engineer Intern", True),
+    ("AI Engineer", True),                   # AI role, level unknown: kept for the description check
+    ("Data Lead Intern", True),          # "lead" does not reject an internship
+        ("Lead Generation Intern", False),   # sales internship: off target
+    ("Early-stage Product Manager", False),  # "early-stage" is not a French internship
+])
+def test_title_gate(title, ok):
+    assert title_gate(title) is ok
+
+
+# ---- scoring
+def test_internship_eu_ai_scores_high():
+    a = assess(job("AI Engineer Intern", "Python, LLM, RAG, evaluation. 6 months, starting March 2027."), TODAY)
+    assert a.keep and a.score >= 90 and a.tier == "A"
+    assert "durata: 6 mesi" in a.flags and "cita il 2027" in a.flags
+
+
+def test_senior_rejected():
+    a = assess(job("Senior ML Engineer"), TODAY)
+    assert not a.keep and a.rejected == "ruolo senior"
+
+
+def test_penalties_and_flags():
+    desc = ("You must be currently enrolled in a university. 3+ years of experience required. "
+            "Fluent German is required. We do not offer visa sponsorship.")
+    a = assess(job("Machine Learning Intern", desc, locs=["London, UK"]), TODAY)
+    assert "richiede iscrizione all'università" in a.flags
+    assert "3+ anni esperienza" in a.flags
+    assert any(f.startswith("lingua: tedesco") for f in a.flags)
+    assert "nessuna sponsorship visto" in a.flags
+    clean = assess(job("Machine Learning Intern", "Python", locs=["London, UK"]), TODAY)
+    assert a.score <= clean.score - 35
+
+
+def test_unknown_level_needs_graduate_signal():
+    plain = assess(job("Machine Learning Engineer", "Build models."), TODAY)
+    grad = assess(job("Machine Learning Engineer", "Ideal for recent graduates. Python."), TODAY)
+    assert grad.level == "graduate" and grad.score > plain.score
+    assert not plain.keep or plain.score < 70
+
+
+def test_italy_and_old_posting_flags():
+    a = assess(job("Data Science Intern", locs=["Milan, Italy"], posted_at="2026-05-01"), TODAY)
+    assert "Italia" in a.flags and any("giorni fa" in f for f in a.flags)
+
+
+# ---- html
+def test_html_to_text_greenhouse_escaped():
+    raw = "&lt;p&gt;Hello &amp;amp; welcome&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Python&lt;/li&gt;&lt;/ul&gt;"
+    assert html_to_text(raw) == "Hello & welcome\n\n- Python"
+
+
+# ---- ATS parsers with canned payloads
+def test_parsers(monkeypatch):
+    payloads = {
+        "greenhouse": {"jobs": [{"id": 7, "title": " ML Intern ", "absolute_url": "u",
+                                 "location": {"name": "Paris"}, "offices": [{"name": "Paris"}],
+                                 "content": "&lt;p&gt;Hi&lt;/p&gt;", "departments": [{"name": "AI"}],
+                                 "first_published": "2026-12-01T10:00:00Z"}]},
+        "lever": [{"id": "a", "text": "Data Intern", "hostedUrl": "u", "categories": {
+            "commitment": "Internship", "location": "Lisbon", "team": "Data"}, "country": "PT",
+            "descriptionPlain": "Desc", "lists": [{"text": "You", "content": "<li>Python</li>"}],
+            "createdAt": 1765000000000, "workplaceType": "onsite"}],
+        "ashby": {"jobs": [{"id": "b", "title": "AI Intern", "jobUrl": "u", "location": "Zurich",
+                            "employmentType": "Intern", "descriptionPlain": "D", "isListed": True,
+                            "secondaryLocations": [{"location": "Berlin"}], "publishedAt": "2026-12-02T00:00:00Z"},
+                           {"id": "hidden", "title": "x", "isListed": False}]},
+        "workable": {"jobs": [{"shortcode": "W1", "title": "ML Engineer", "url": "u",
+                               "locations": [{"city": "Madrid", "country": "Spain", "countryCode": "ES"}],
+                               "description": "<p>D</p>", "experience": "Entry level", "published_on": "2026-12-03"}]},
+    }
+    for name, payload in payloads.items():
+        monkeypatch.setattr(ats, "get_json", lambda url, params=None, payload=payload, **kw: payload)
+        jobs = list(ats.FETCHERS[name](Company(name="Co", ats=name, token="co", category="ai_lab")))
+        assert len(jobs) == 1, name
+        j = jobs[0]
+        assert j.source == name and j.company == "Co" and j.company_category == "ai_lab" and j.title
+
+
+def test_lever_fields(monkeypatch):
+    monkeypatch.setattr(ats, "get_json", lambda *a, **k: [{"id": "a", "text": "Data Intern", "hostedUrl": "u",
+        "categories": {"commitment": "Internship", "allLocations": ["Lisbon", "Porto"]}, "country": "PT",
+        "descriptionPlain": "Desc", "lists": [{"text": "You", "content": "<li>Python</li>"}],
+        "createdAt": 1765000000000}])
+    j = next(ats.lever(Company(name="Co", ats="lever", token="co")))
+    assert j.level_hint == "internship" and j.countries == ["PT"] and j.locations == ["Lisbon", "Porto"]
+    assert "- Python" in j.description and j.posted_at == "2025-12-06"
+
+
+def test_smartrecruiters_prefilter_skips_detail(monkeypatch):
+    calls = []
+
+    def fake(url, params=None, **kw):
+        calls.append(url)
+        if url.endswith("/postings"):
+            return {"totalFound": 2, "content": [
+                {"id": "1", "name": "AI Intern", "experienceLevel": {"id": "internship"}, "location": {"country": "de"}},
+                {"id": "2", "name": "Buyer", "experienceLevel": {"id": "mid_senior_level"}, "location": {}}]}
+        return {"postingUrl": "u", "jobAd": {"sections": {"jobDescription": {"title": "Job", "text": "<p>D</p>"}}}}
+
+    monkeypatch.setattr(ats, "get_json", fake)
+    jobs = list(ats.smartrecruiters(Company(name="Co", ats="smartrecruiters", token="Co", queries=["ai"]), title_gate))
+    assert [j.title for j in jobs] == ["AI Intern"] and jobs[0].countries == ["DE"]
+    assert sum(u.endswith("/postings/2") for u in calls) == 0
+
+
+# ---- database
+def test_db_upsert_dedupe_and_close(tmp_path):
+    conn = db.connect(tmp_path / "j.db")
+    j1 = job("ML Intern", company="Acme GmbH", source_id="1")
+    assert db.upsert(conn, j1, assess(j1, TODAY)) == "new"
+    assert db.upsert(conn, j1, assess(j1, TODAY)) == "updated"
+    # same posting found on LinkedIn through JobSpy -> duplicate of the ATS one
+    j2 = job("ML Intern (m/f/d)", company="Acme", source="jobspy:linkedin", source_id="li9")
+    assert db.upsert(conn, j2, assess(j2, TODAY)) == "duplicate"
+    conn.execute("UPDATE jobs SET status='applied'")
+    assert db.upsert(conn, j1, assess(j1, TODAY)) == "updated"
+    assert conn.execute("SELECT status FROM jobs").fetchone()[0] == "applied"  # status survives refresh
+    assert db.mark_closed(conn, "greenhouse", "Acme GmbH", set()) == 1
+    row = conn.execute("SELECT * FROM jobs").fetchone()
+    assert row["active"] == 0 and db.row_to_job(row).title == "ML Intern"
+
+
+def test_language_and_enrolment_edge_cases():
+    plus = assess(job("Data Engineer Intern", "Proficient in English; German is a plus."), TODAY)
+    assert not any(f.startswith("lingua") for f in plus.flags)
+    extra = assess(job("Extracurricular Internship: AI Engineer", "Extracurricular internship, 6 months."), TODAY)
+    assert "richiede iscrizione all'università" not in extra.flags
+    curr = assess(job("AI Intern", "This is a curricular internship."), TODAY)
+    assert "richiede iscrizione all'università" in curr.flags
+    german = assess(job("Praktikum KI", "Wir suchen dich für unser Team und die Entwicklung von KI mit Python. " * 6), TODAY)
+    assert "annuncio in tedesco" in german.flags and "lingua: tedesco" in german.flags
+
+
+def test_jobspy_skips_site_after_429(monkeypatch):
+    import sys
+    import types
+
+    import pandas as pd
+
+    from jobhunt.jobs.sources import jobspy_source as js
+
+    calls = []
+
+    def fake_scrape(site_name, **kw):
+        calls.append(list(site_name))
+        df = pd.DataFrame([])
+        if "linkedin" in site_name:
+            df.attrs["errors"] = {"linkedin": "response status code 429"}
+        return df
+
+    monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=fake_scrape))
+    monkeypatch.setattr(js.time, "sleep", lambda s: None)
+    qs = [js.Query("ml intern", "Germany", "germany"), js.Query("ml intern", "Spain", "spain")]
+    list(js.run_queries(qs, {"sites": ["linkedin", "indeed"]}, log=lambda m: None))
+    assert calls == [["linkedin", "indeed"], ["indeed"]]

@@ -1,0 +1,61 @@
+"""Polite JSON fetching: per-host throttle, retries with backoff, generic User-Agent."""
+
+from __future__ import annotations
+
+import json
+import random
+import ssl
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import certifi
+
+USER_AGENT = "Mozilla/5.0 (compatible; jobhunt/0.1; personal job search)"
+MIN_INTERVAL = 1.0  # seconds between two requests to the same host
+
+_SSL = ssl.create_default_context(cafile=certifi.where())
+_lock = threading.Lock()
+_next_slot: dict[str, float] = {}
+
+
+class FetchError(Exception):
+    def __init__(self, url: str, status: int | None = None, detail: str = ""):
+        self.url, self.status = url, status
+        super().__init__(f"{status or 'network error'} {detail} {url}".strip())
+
+
+def _throttle(host: str) -> None:
+    with _lock:
+        now = time.monotonic()
+        slot = max(now, _next_slot.get(host, 0.0))
+        _next_slot[host] = slot + MIN_INTERVAL
+    if slot > now:
+        time.sleep(slot - now)
+
+
+def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3):
+    if params:
+        url = f"{url}?{urllib.parse.urlencode(params)}"
+    host = urllib.parse.urlsplit(url).netloc
+    for attempt in range(retries + 1):
+        _throttle(host)
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+                retry_after = e.headers.get("Retry-After", "")
+                wait = float(retry_after) if retry_after.isdigit() else 2 ** (attempt + 1)
+                time.sleep(min(wait, 60) + random.random())
+                continue
+            raise FetchError(url, e.code) from None
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+            if attempt < retries:
+                time.sleep(2 ** (attempt + 1) + random.random())
+                continue
+            raise FetchError(url, None, type(e).__name__) from None
+    raise FetchError(url)  # unreachable

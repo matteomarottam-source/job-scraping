@@ -1,0 +1,22 @@
+# Dati personali: mai nel repo pubblico
+cv/originali/
+cv/master/
+data/
+output/
+*.pdf
+.env
+# LaTeX build
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+# Python
+__pycache__/
+.venv/
+prompts/
+# Sistema e strumenti locali
+.DS_Store
+.pytest_cache/
+.claude/settings.local.json

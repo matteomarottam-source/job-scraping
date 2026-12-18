@@ -1,0 +1,131 @@
+# Aziende con una bacheca ATS pubblica, verificate il 2026-12-18 con `jobhunt-jobs discover`.
+# Per aggiungerne una: uv run jobhunt-jobs discover <slug> e incolla la riga stampata.
+# Le aziende senza ATS pubblico (Mistral, Spotify, Klarna, club di calcio, Airbus...) arrivano da JobSpy.
+companies:
+
+  # --- Laboratori AI ---
+  - {name: "Aleph Alpha", ats: ashby, token: alephalpha, category: ai_lab, hq: DE}  # 5 annunci
+  - {name: "Anthropic", ats: greenhouse, token: anthropic, category: ai_lab, hq: US}  # 721 annunci
+  - {name: "Cohere", ats: ashby, token: cohere, category: ai_lab, hq: CA}  # 130 annunci
+  - {name: "H Company", ats: ashby, token: hcompany, category: ai_lab, hq: FR}  # 28 annunci
+  - {name: "Hugging Face", ats: workable, token: huggingface, category: ai_lab, hq: FR}  # 7 annunci
+  - {name: "Isomorphic Labs", ats: greenhouse, token: isomorphiclabs, category: ai_lab, hq: GB}  # 38 annunci
+  - {name: "OpenAI", ats: ashby, token: openai, category: ai_lab, hq: US}  # 890 annunci
+  - {name: "Perplexity", ats: ashby, token: perplexity, category: ai_lab, hq: US}  # 151 annunci
+  - {name: "Poolside", ats: ashby, token: poolside, category: ai_lab, hq: FR}  # 4 annunci
+  - {name: "Stability AI", ats: greenhouse, token: stabilityai, category: ai_lab, hq: GB}  # 5 annunci
+
+  # --- Scale-up AI ---
+  - {name: "ANYbotics", ats: lever, token: anybotics, category: ai_scaleup, hq: CH}  # 24 annunci
+  - {name: "Cradle", ats: ashby, token: cradlebio, category: ai_scaleup, hq: NL}  # 5 annunci
+  - {name: "Dataiku", ats: greenhouse, token: dataiku, category: ai_scaleup, hq: FR}  # 34 annunci
+  - {name: "DeepL", ats: ashby, token: deepl, category: ai_scaleup, hq: DE}  # 6 annunci
+  - {name: "Dust", ats: ashby, token: dust, category: ai_scaleup, hq: FR}  # 32 annunci
+  - {name: "ElevenLabs", ats: ashby, token: elevenlabs, category: ai_scaleup, hq: GB}  # 90 annunci
+  - {name: "Feedzai", ats: greenhouse, token: feedzai, category: ai_scaleup, hq: PT}  # 14 annunci
+  - {name: "Helsing", ats: greenhouse, token: helsing, category: ai_scaleup, hq: DE}  # 153 annunci
+  - {name: "Langdock", ats: ashby, token: langdock, category: ai_scaleup, hq: DE}  # 4 annunci
+  - {name: "Legora", ats: ashby, token: legora, category: ai_scaleup, hq: SE}  # 320 annunci
+  - {name: "Lovable", ats: ashby, token: lovable, category: ai_scaleup, hq: SE}  # 78 annunci
+  - {name: "n8n", ats: ashby, token: n8n, category: ai_scaleup, hq: DE}  # 76 annunci
+  - {name: "Nabla", ats: ashby, token: nabla, category: ai_scaleup, hq: FR}  # 10 annunci
+  - {name: "Owkin", ats: ashby, token: owkin, category: ai_scaleup, hq: FR}  # 7 annunci
+  - {name: "Parloa", ats: ashby, token: parloa, category: ai_scaleup, hq: DE}  # 34 annunci
+  - {name: "Photoroom", ats: ashby, token: photoroom, category: ai_scaleup, hq: FR}  # 8 annunci
+  - {name: "Pigment", ats: lever, token: pigment, category: ai_scaleup, hq: FR}  # 120 annunci
+  - {name: "PolyAI", ats: greenhouse, token: polyai, category: ai_scaleup, hq: GB}  # 6 annunci
+  - {name: "Prolific", ats: greenhouse, token: prolific, category: ai_scaleup, hq: GB}  # 37 annunci
+  - {name: "Scale AI", ats: greenhouse, token: scaleai, category: ai_scaleup, hq: US}  # 154 annunci
+  - {name: "Sword Health", ats: greenhouse, token: swordhealth, category: ai_scaleup, hq: PT}  # 20 annunci
+  - {name: "Synthesia", ats: ashby, token: synthesia, category: ai_scaleup, hq: GB}  # 12 annunci
+  - {name: "Tractable", ats: ashby, token: tractable, category: ai_scaleup, hq: GB}  # 2 annunci
+  - {name: "Wayve", ats: ashby, token: wayve, category: ai_scaleup, hq: GB}  # 140 annunci
+  - {name: "Weaviate", ats: ashby, token: weaviate, category: ai_scaleup, hq: NL}  # 1 annunci
+
+  # --- Consulenza AI/dati ---
+  - {name: "Artefact", ats: greenhouse, token: artefact, category: consulting, hq: FR}  # 84 annunci
+  - {name: "Datatonic", ats: ashby, token: datatonic, category: consulting, hq: GB}  # 24 annunci
+  - {name: "Ekimetrics", ats: lever, token: ekimetrics, category: consulting, hq: FR}  # 31 annunci
+  - {name: "Faculty", ats: ashby, token: faculty, category: consulting, hq: GB}  # 103 annunci
+  - {name: "Thoughtworks", ats: ashby, token: thoughtworks, category: consulting, hq: US}  # 51 annunci
+
+  # --- Big tech e piattaforme dati ---
+  - {name: "Adyen", ats: greenhouse, token: adyen, category: bigtech, hq: NL}  # 219 annunci
+  - {name: "Cloudflare", ats: greenhouse, token: cloudflare, category: bigtech, hq: US}  # 555 annunci
+  - {name: "Databricks", ats: greenhouse, token: databricks, category: bigtech, hq: US}  # 755 annunci
+  - {name: "Datadog", ats: greenhouse, token: datadog, category: bigtech, hq: US}  # 404 annunci
+  - {name: "Elastic", ats: greenhouse, token: elastic, category: bigtech, hq: NL}  # 311 annunci
+  - {name: "GitLab", ats: greenhouse, token: gitlab, category: bigtech, hq: US}  # 233 annunci
+  - {name: "MongoDB", ats: greenhouse, token: mongodb, category: bigtech, hq: US}  # 450 annunci
+  - {name: "Palantir", ats: lever, token: palantir, category: bigtech, hq: US}  # 314 annunci
+  - {name: "Snowflake", ats: ashby, token: snowflake, category: bigtech, hq: US}  # 405 annunci
+  - {name: "Stripe", ats: greenhouse, token: stripe, category: bigtech, hq: US}  # 742 annunci
+
+  # --- Scale-up europee ---
+  - {name: "Alan", ats: ashby, token: alan, category: scaleup, hq: FR}  # 124 annunci
+  - {name: "Back Market", ats: ashby, token: backmarket, category: scaleup, hq: FR}  # 23 annunci
+  - {name: "Celonis", ats: greenhouse, token: celonis, category: scaleup, hq: DE}  # 253 annunci
+  - {name: "Contentful", ats: greenhouse, token: contentful, category: scaleup, hq: DE}  # 44 annunci
+  - {name: "Contentsquare", ats: lever, token: contentsquare, category: scaleup, hq: FR}  # 19 annunci
+  - {name: "Doctolib", ats: ashby, token: doctolib, category: scaleup, hq: FR}  # 119 annunci
+  - {name: "GetYourGuide", ats: ashby, token: getyourguide, category: scaleup, hq: CH}  # 77 annunci
+  - {name: "Mirakl", ats: greenhouse, token: mirakl, category: scaleup, hq: FR}  # 22 annunci
+  - {name: "Miro", ats: ashby, token: miro, category: scaleup, hq: NL}  # 10 annunci
+  - {name: "Mollie", ats: ashby, token: mollie, category: scaleup, hq: NL}  # 39 annunci
+  - {name: "Monzo", ats: greenhouse, token: monzo, category: scaleup, hq: GB}  # 63 annunci
+  - {name: "N26", ats: greenhouse, token: n26, category: scaleup, hq: DE}  # 24 annunci
+  - {name: "Nexthink", ats: smartrecruiters, token: nexthink, category: scaleup, hq: CH}  # 52 annunci
+  - {name: "Proton", ats: greenhouse, token: proton, category: scaleup, hq: CH}  # 44 annunci
+  - {name: "Qonto", ats: ashby, token: qonto, category: scaleup, hq: FR}  # 58 annunci
+  - {name: "Remote", ats: greenhouse, token: remote, category: scaleup, hq: PT}  # 2 annunci
+  - {name: "Scandit", ats: greenhouse, token: scandit, category: scaleup, hq: CH}  # 10 annunci
+  - {name: "SumUp", ats: greenhouse, token: sumup, category: scaleup, hq: GB}  # 321 annunci
+  - {name: "Trade Republic", ats: greenhouse, token: traderepublicbank, category: scaleup, hq: DE}  # 36 annunci
+  - {name: "TravelPerk", ats: ashby, token: perk, category: scaleup, hq: ES}  # 102 annunci
+  - {name: "Typeform", ats: greenhouse, token: typeform, category: scaleup, hq: ES}  # 6 annunci
+  - {name: "Wise", ats: smartrecruiters, token: wise, category: scaleup, hq: GB}  # 314 annunci
+  - {name: "Wolt", ats: greenhouse, token: wolt, category: scaleup, hq: FI}  # 195 annunci
+
+  # --- Grandi aziende ---
+  - {name: "Bosch", ats: smartrecruiters, token: BoschGroup, category: corporate, hq: DE}  # 4993 annunci
+  - {name: "Delivery Hero", ats: smartrecruiters, token: DeliveryHero, category: corporate, hq: DE}  # 788 annunci
+  - {name: "HelloFresh", ats: greenhouse, token: hellofresh, category: corporate, hq: DE}  # 346 annunci
+
+  # --- Aerospazio ---
+  # escluso (ITAR, solo cittadini USA): {name: Anduril, ats: greenhouse, token: andurilindustries}
+  - {name: "ICEYE", ats: ashby, token: iceye, category: aerospace, hq: FI}  # 195 annunci
+  - {name: "Isar Aerospace", ats: greenhouse, token: isaraerospace, category: aerospace, hq: DE}  # 157 annunci
+  - {name: "Planet", ats: greenhouse, token: planetlabs, category: aerospace, hq: US}  # 130 annunci
+  # escluso (ITAR, solo cittadini USA): {name: Relativity Space, ats: greenhouse, token: relativity}
+  - {name: "Skydio", ats: ashby, token: skydio, category: aerospace, hq: US}  # 194 annunci
+  # escluso (ITAR, solo cittadini USA): {name: SpaceX, ats: greenhouse, token: spacex}
+  - {name: "Spire Global", ats: greenhouse, token: spire, category: aerospace, hq: US}  # 18 annunci
+
+  # --- Sport e dati sportivi ---
+  - {name: "Catapult", ats: greenhouse, token: catapultsports, category: sports, hq: AU}  # 15 annunci
+  - {name: "FanDuel", ats: greenhouse, token: fanduel, category: sports, hq: US}  # 110 annunci
+  - {name: "Genius Sports", ats: greenhouse, token: geniussports, category: sports, hq: GB}  # 27 annunci
+  - {name: "Hudl (StatsBomb)", ats: greenhouse, token: hudl, category: sports, hq: US}  # 47 annunci
+  - {name: "Kitman Labs", ats: smartrecruiters, token: kitmanlabs, category: sports, hq: IE}  # 1 annunci
+  - {name: "Sorare", ats: ashby, token: sorare, category: sports, hq: FR}  # 2 annunci
+  - {name: "Sportradar", ats: smartrecruiters, token: Sportradar, category: sports, hq: CH}  # 119 annunci
+  - {name: "Teamworks", ats: ashby, token: teamworks, category: sports, hq: US}  # 7 annunci
+
+  # --- Musica ---
+  - {name: "Believe", ats: smartrecruiters, token: believe, category: music, hq: FR}  # 22 annunci
+  - {name: "Musixmatch", ats: lever, token: musixmatch, category: music, hq: IT}  # 7 annunci
+  - {name: "Splice", ats: smartrecruiters, token: splice, category: music, hq: US}  # 6 annunci
+
+  # --- Gaming ---
+  - {name: "CD PROJEKT RED", ats: smartrecruiters, token: CDPROJEKTRED, category: gaming, hq: PL}  # 63 annunci
+  - {name: "Epic Games", ats: greenhouse, token: epicgames, category: gaming, hq: US}  # 105 annunci
+  - {name: "Paradox Interactive", ats: ashby, token: paradox, category: gaming, hq: SE}  # 9 annunci
+  - {name: "Remedy", ats: greenhouse, token: remedy, category: gaming, hq: FI}  # 16 annunci
+  - {name: "Riot Games", ats: greenhouse, token: riotgames, category: gaming, hq: US}  # 189 annunci
+  - {name: "Supercell", ats: ashby, token: supercell, category: gaming, hq: FI}  # 29 annunci
+  - {name: "Ubisoft", ats: smartrecruiters, token: Ubisoft2, category: gaming, hq: FR}  # 235 annunci
+  - {name: "Voodoo", ats: ashby, token: voodoo, category: gaming, hq: FR}  # 99 annunci
+  - {name: "Wildlife Studios", ats: greenhouse, token: wildlifestudios, category: gaming, hq: BR}  # 11 annunci
+
+# Bacheche trovate ma vuote oggi (token forse cambiato): Black Forest Labs (workable/bfl), Bolt (ashby/bolt), Destinus (greenhouse/destinus), Google DeepMind (workable/deepmind), InstaDeep (workable/instadeep), Moon Active (ashby/moonactive), Pipedrive (lever/pipedrive), Rocket Factory Augsburg (greenhouse/rfa), Spotify (lever/spotify), Talkdesk (ashby/talkdesk)
+# Non trovate su nessun ATS pubblico: Mistral AI, Sana Labs, Cleanlab, Qdrant, Kyutai, Unbabel, OutSystems, Defined.ai, Climeworks, Lakera, Personio, Klarna, Revolut, Criteo, Glovo, Factorial, Visa, Siemens Healthineers, IKEA, Booking.com, Unity, King, Rovio, Embark Studios, Miniclip, Electronic Arts, SoundCloud, Deezer, Native Instruments, Ableton, Epidemic Sound, Moises, Audible Magic, Stats Perform, SciSports, Zelus Analytics, Second Spectrum, OneFootball, DAZN, Betfair/Flutter, Kambi, Footovision, Track160, Skillcorner, Fanatics, City Football Group, Real Madrid, FC Barcelona, Liverpool FC, Arsenal, Brentford FC, Brighton & Hove Albion, The Exploration Company, Quantum Systems, Open Cosmos, D-Orbit, Satellogic, Airbus, Tekever, Pixxel, Merantix, Xebia, Elastic Path, BigData Republic, Eraneos, Capgemini Invent

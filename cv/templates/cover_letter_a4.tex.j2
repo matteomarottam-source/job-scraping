@@ -1,0 +1,49 @@
+%-------------------------
+% Cover letter — same header and fonts as resume_a4.tex.j2.
+% GENERATED FILE: edit the letter spec (letter.yaml) and this template, not the .tex output.
+%-------------------------
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[empty]{fullpage}
+\usepackage[hidelinks]{hyperref}
+\usepackage[english]{babel}
+\input{glyphtounicode}
+\pdfgentounicode=1
+
+\addtolength{\oddsidemargin}{-0.35in}
+\addtolength{\evensidemargin}{-0.35in}
+\addtolength{\textwidth}{0.7in}
+\addtolength{\topmargin}{-.5in}
+\addtolength{\textheight}{1.0in}
+\urlstyle{same}
+\raggedright
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{8pt}
+
+\begin{document}
+
+\begin{center}
+    \textbf{\Huge \scshape \VAR{header.name}} \\ \vspace{1pt}
+    \small \VAR{header.contacts | join(" $|$ ")}
+\end{center}
+\vspace{4pt}\hrule\vspace{10pt}
+
+\VAR{date}
+
+\textbf{\VAR{company}}\BLOCK{if address} \\ \VAR{address}\BLOCK{endif}\par
+
+\textbf{Re: \VAR{role}}
+
+\VAR{opening}
+
+\BLOCK{for par in paragraphs}
+\VAR{par}
+
+\BLOCK{endfor}
+\VAR{closing}
+
+\VAR{header.name}
+
+\end{document}
