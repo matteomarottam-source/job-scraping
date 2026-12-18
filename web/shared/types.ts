@@ -8,7 +8,7 @@ export type Status = (typeof STATUSES)[number]
 /** Statuses shown on the Candidature page, in order. */
 export const PIPELINE: Status[] = ['shortlisted', 'prepared', 'applied', 'interview', 'offer', 'rejected']
 
-export type Track = 'ai_eng' | 'ai_product' | 'data' | 'product' | 'swe'
+export type Track = 'ai_eng' | 'ai_product' | 'data' | 'product' | 'swe' | 'consulting' | 'engineering' | 'operations' | 'finance'
 export type Level = 'internship' | 'graduate' | 'unknown'
 export type Tier = 'A' | 'B' | 'C' | 'IT' | '?'
 
@@ -70,8 +70,59 @@ export interface Overview {
   weeklyTarget: [number, number]
   newTop: number
   lastRun: Run | null
-  claude: boolean
+  agent: AgentInfo
+  profileReady: boolean      // a master profile exists: packages can be prepared
+  passions: string[]         // the sectors the user loves (Settings)
   top: JobSummary[]
+}
+
+export type AgentId = 'claude' | 'codex' | 'gemini'
+
+export interface AgentInfo {
+  id: AgentId
+  label: string              // "Claude Code"
+  short: string              // "Claude", for sentences
+  installed: boolean
+  install: string            // how to install it
+}
+
+/** HOME/settings.json, every field filled in (src/jobhunt/prefs.py). */
+export interface Prefs {
+  agent: AgentId
+  roles: Track[]
+  levels: ('internship' | 'graduate')[]
+  countries: { first: string[]; also: string[]; home: string }
+  languages: string[]
+  sectors: { love: string[]; like: string[] }
+  skills: string[]
+  start_year: number
+  duration_months: number
+  enrolled: boolean
+  search: { terms: string[]; countries: string[] }
+}
+
+export interface SettingsData {
+  prefs: Prefs
+  savedByUser: boolean
+  agents: AgentInfo[]
+  tracks: Record<string, string>      // key -> Italian label
+  languages: Record<string, string>   // ISO code -> English name
+  home: string
+}
+
+export interface ProfileQuestion {
+  id: string
+  question: string
+  hint: string
+}
+
+export interface ProfileState {
+  hasMaster: boolean
+  cvFile: string | null
+  questions: ProfileQuestion[]
+  answered: number
+  running: boolean
+  lastFailed: boolean
 }
 
 export interface JobList {
@@ -93,7 +144,7 @@ export interface PackageText {
 
 export interface PublicTask {
   id: string
-  kind: 'collect' | 'tailor'
+  kind: 'collect' | 'tailor' | 'onboard' | 'rescore'
   label: string
   jobId: number | null
   status: 'running' | 'done' | 'failed'

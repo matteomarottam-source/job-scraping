@@ -1,12 +1,14 @@
 # jobhunt
 
-A personal job-search assistant for internships and junior roles in AI and data science across Europe.
+A personal job-search assistant for internships and junior roles across Europe: AI and data science by default,
+and engineering, consulting, operations or finance for whoever sets it up that way.
 It collects postings, scores them against your profile, and prepares a tailored application package for each
 one: CV, cover letter, ready-to-paste form answers, outreach messages and a fit report. You review and send
 everything yourself.
 
-The writing runs on a [Claude Code](https://claude.com/claude-code) subscription through a project skill,
-`/tailor`. It needs no API key. Everything else is local: a Python engine (collection, rule-based scoring, LaTeX)
+The writing runs on the subscription you already have, through an agent CLI:
+[Claude Code](https://claude.com/claude-code), Codex CLI or Gemini CLI (the last two are experimental). It needs no
+API key. Everything else is local: a Python engine (collection, rule-based scoring, LaTeX)
 on a SQLite database, and a TypeScript app (React, Tailwind, shadcn/ui, Hono) to use it day to day.
 
 ## What it does
@@ -19,10 +21,34 @@ on a SQLite database, and a TypeScript app (React, Tailwind, shadcn/ui, Hono) to
 | **Tailor** | The `/tailor` skill writes a one-page CV, a cover letter, form answers, outreach messages and a fit report for one posting. |
 | **Stay honest** | Every CV bullet comes from a master profile that you write. The builder rejects unknown ids, invented numbers, skills that are not in the profile, and numbers marked confidential. |
 
-## Getting started
+## Install it (for friends)
+
+One command installs everything (Git, Node.js, uv, Tectonic for the PDFs, and the agent CLI you choose), puts the
+app in `~/jobhunt` and your data in `~/jobhunt-data`, and adds a *jobhunt* icon to the desktop.
+
+**Mac**: open Terminal and paste
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/matteomarottam-source/job-scraping/main/install.sh | bash
+```
+
+**Windows 10/11**: open PowerShell and paste
+
+```powershell
+irm https://raw.githubusercontent.com/matteomarottam-source/job-scraping/main/install.ps1 | iex
+```
+
+Then log in to the agent once (type `claude`, `codex` or `gemini` in a terminal), open *jobhunt* from the desktop,
+and in **Impostazioni** upload your CV. The agent builds your profile from it and asks a few written questions to
+complete it; your answers make the CVs stronger. Check what you are looking for (roles, countries, languages,
+industries) and save: offers are rescored to match. Run the same command again to update the app; your data stays
+where it is.
+
+## Getting started (from the source)
 
 Requirements: [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.13 or newer and a LaTeX
-distribution with `pdflatex` (MacTeX or BasicTeX). Claude Code is needed only for `/tailor`.
+distribution (`pdflatex` from MacTeX/BasicTeX, or [Tectonic](https://tectonic-typesetting.github.io/)). An agent CLI
+(Claude Code, Codex or Gemini) is needed only to write profiles and packages.
 
 ```bash
 git clone https://github.com/matteomarottam-source/job-scraping.git
@@ -30,7 +56,8 @@ cd job-scraping
 npm run setup        # installs the app (web/) and the Python engine
 ```
 
-Write your master profile. The example uses a fictional person; copy it and replace everything:
+Build your profile from the app (*Impostazioni*, upload your CV), or write the master profile by hand. The example
+uses a fictional person; copy it and replace everything:
 
 ```bash
 mkdir -p cv/master/profiles
@@ -76,6 +103,9 @@ The *Oggi* page always says what to do next.
 | `uv run jobhunt-cv build <spec.yaml>` | Build a CV from a selection spec |
 | `uv run jobhunt-cv letter <letter.yaml> --job job.md` | Build a cover letter |
 | `uv run jobhunt-cv ground <file.md> --job job.md` | Check that every number in a text is grounded |
+| `uv run jobhunt-cv extract <cv.pdf>` | Plain text of a CV (used by the onboarding) |
+| `uv run jobhunt-jobs where` | Where your data lives |
+| `uv run jobhunt-jobs prefs` | Your preferences, with every default filled in |
 
 ## Layout
 
@@ -86,19 +116,37 @@ cv/example/               a fictional master profile to start from
 cv/templates/             LaTeX templates for the CV and the cover letter
 src/jobhunt/jobs/         collection, scoring, SQLite
 src/jobhunt/cv/           grounded CV builder, cover letter, grounding check
+src/jobhunt/prefs.py      what you are looking for (settings.json): roles, countries, languages, industries
 web/                      the app: React + Tailwind + shadcn/ui (src/), Hono API on SQLite (server/)
 design-system/jobhunt/    design system (generated with UI UX Pro Max)
-.claude/skills/tailor/    the /tailor skill
+.claude/skills/tailor/    /tailor: one application package
+.claude/skills/onboard/   /onboard: the profile from an uploaded CV and a written interview
+AGENTS.md, GEMINI.md      the same skills, for Codex and Gemini
+install.sh, install.ps1   one-command install for Mac and Windows
 ```
 
-Personal data never enters the repository. `cv/master/`, `data/` and `output/` are git-ignored.
+Your data lives in one folder, kept apart from the code: `$JOBHUNT_HOME`, or `~/jobhunt-data`, or the repository
+itself when it already holds `data/` or `cv/master/` (the original setup):
+
+```
+settings.json        preferences (written by Impostazioni)
+data/jobs.db         offers and their status
+cv/master/           master profile and base CV specs
+cv/originali/        the CVs you uploaded
+onboarding/          interview questions and your answers
+output/candidature/  one folder per application package
+```
+
+Personal data never enters the repository: all of the above is git-ignored.
 
 ## Notes
 
 - Be gentle with job sites. The tool fetches one request per second per host. When LinkedIn answers
   429, the tool stops calling it until the next run.
-- Scoring rules and the target-country tiers in `src/jobhunt/jobs/score.py` reflect one person's search.
-  Adapt them to yours.
+- What counts as a good match (roles in order of priority, countries, languages, industries, start year,
+  skills) comes from *Impostazioni*. The rules themselves are in `src/jobhunt/jobs/score.py`.
+- Codex and Gemini run with their own sandboxes and permission flags (`web/server/agents.ts`). They are untested
+  beyond their command lines: try one package before trusting a batch.
 - The CV template is based on [Jake Gutierrez's resume](https://github.com/jakegut/resume) (MIT).
 
 ## Tests

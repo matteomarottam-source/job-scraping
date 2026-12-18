@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -131,11 +132,37 @@ class CompileResult:
     pages: int | None
 
 
+def _tectonic() -> str | None:
+    """Tectonic on PATH, or the copy the Windows installer puts in tools/."""
+    found = shutil.which("tectonic")
+    if found:
+        return found
+    local = Path(__file__).resolve().parents[3] / "tools" / ("tectonic.exe" if os.name == "nt" else "tectonic")
+    return str(local) if local.exists() else None
+
+
+def _pages(pdf: Path) -> int | None:
+    try:
+        from pypdf import PdfReader
+        return len(PdfReader(pdf).pages)
+    except Exception:
+        return None
+
+
 def compile_pdf(tex_path: Path, keep_aux: bool = False) -> CompileResult:
-    if shutil.which("pdflatex") is None:
-        raise RuntimeError("pdflatex not found: install MacTeX or BasicTeX")
     tex_path = Path(tex_path).resolve()
     out_dir = tex_path.parent
+    if shutil.which("pdflatex") is None:
+        tectonic = _tectonic()
+        if tectonic is None:
+            raise RuntimeError("Manca un motore LaTeX: installa Tectonic (o MacTeX/MiKTeX) e riprova")
+        proc = subprocess.run([tectonic, "--chatter", "minimal", "--outdir", str(out_dir), tex_path.name],
+                              cwd=out_dir, capture_output=True, text=True, errors="replace")
+        if proc.returncode != 0:
+            lines = [l for l in (proc.stderr + proc.stdout).splitlines() if l.strip()]
+            raise RuntimeError("tectonic failed:\n" + "\n".join(lines[-15:]))
+        pdf = tex_path.with_suffix(".pdf")
+        return CompileResult(pdf=pdf, pages=_pages(pdf))
     proc = subprocess.run(
         ["pdflatex", "-interaction=nonstopmode", "-halt-on-error",
          f"-output-directory={out_dir}", tex_path.name],

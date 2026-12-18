@@ -10,6 +10,7 @@ import { ApplicationsPage } from '@/pages/applications'
 import { HomePage } from '@/pages/home'
 import { JobPage } from '@/pages/job'
 import { OffersPage } from '@/pages/offers'
+import { SettingsPage } from '@/pages/settings'
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
                   <Route path="/offerte" element={<OffersPage />} />
                   <Route path="/offerte/:id" element={<JobPage />} />
                   <Route path="/candidature" element={<ApplicationsPage />} />
+                  <Route path="/impostazioni" element={<SettingsPage />} />
                   <Route path="*" element={<HomePage />} />
                 </Routes>
               </SidebarInset>

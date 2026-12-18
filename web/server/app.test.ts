@@ -2,7 +2,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { createApp } from './app.ts'
+import { type PrefsDump, createApp } from './app.ts'
+import { agentCommand, agentPrompt } from './agents.ts'
+import { resolveHome } from './home.ts'
 import { splitSections, unwrap } from './sections.ts'
 import { TaskRunner, describeEvent } from './tasks.ts'
 
@@ -10,7 +12,7 @@ let root: string
 const H = { 'x-jobhunt': '1', 'content-type': 'application/json' }
 
 function setup(extra: Partial<Parameters<typeof createApp>[0]> = {}) {
-  const made = createApp({ root, claudeAvailable: () => false, openFolder: () => {}, ...extra })
+  const made = createApp({ root, agentAvailable: () => false, openFolder: () => {}, ...extra })
   const ins = made.db.prepare(`INSERT INTO jobs (source, source_id, company, title, url, locations, countries, tier,
     description, level, track, score, keep, reasons, flags, status, first_seen, last_seen, active)
     VALUES ('greenhouse', ?, ?, ?, 'https://x', ?, ?, ?, ?, ?, ?, ?, 1, '["+30 tirocinio"]', '[]', ?, ?, ?, ?)`)
@@ -19,6 +21,11 @@ function setup(extra: Partial<Parameters<typeof createApp>[0]> = {}) {
   ins.run('3', 'Gamma', 'ML Intern', '["Oslo"]', '["NO"]', 'B', 'desc', 'internship', 'ai_eng', 75, 'applied', '2026-12-03', '2026-12-03', 1)
   ins.run('4', 'Old', 'Closed role', '["Rome"]', '["IT"]', 'IT', 'desc', 'internship', 'ai_eng', 99, 'new', '2026-12-03', '2026-12-03', 0)
   return made
+}
+
+const writeMaster = () => {
+  fs.mkdirSync(path.join(root, 'cv', 'master'), { recursive: true })
+  fs.writeFileSync(path.join(root, 'cv', 'master', 'master_profile.yaml'), 'personal: {}\n')
 }
 
 beforeEach(() => {
@@ -115,7 +122,7 @@ describe('api', () => {
     expect(noDesc.status).toBe(400)
     expect((await noDesc.json()).error).toMatch(/testo dell'annuncio/)
     const noClaude = await app.request('http://localhost/api/jobs/1/tailor', { method: 'POST', headers: H })
-    expect((await noClaude.json()).error).toMatch(/Claude Code/)
+    expect((await noClaude.json()).error).toMatch(/Claude Code non trovato/)
   })
 })
 
@@ -129,7 +136,8 @@ describe('automatic packages', () => {
         return { cmd: process.execPath, args: ['-e', 'setTimeout(() => {}, 300)'], json: false }
       },
     })
-    const { app, db } = setup({ runner, claudeAvailable: () => true })
+    const { app, db } = setup({ runner, agentAvailable: () => true })
+    writeMaster()
     db.prepare("INSERT INTO jobs (source, source_id, company, title, description, status, keep, score, first_seen, last_seen) VALUES ('x', '5', 'Delta', 'AI Intern', 'desc', 'new', 1, 80, '2026-12-04', '2026-12-04')").run()
     const move = (id: number, status: string) =>
       app.request(`http://localhost/api/jobs/${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ status }) })
@@ -188,5 +196,127 @@ describe('sections', () => {
       { title: 'A', text: 'text', note: '' },
       { title: 'B', text: '', note: 'only a note' },
     ])
+  })
+})
+
+const DUMP: PrefsDump = {
+  prefs: {
+    agent: 'claude', roles: ['ai_eng'], levels: ['internship'], countries: { first: ['DE'], also: [], home: 'IT' },
+    languages: ['en', 'it'], sectors: { love: ['music'], like: [] }, skills: ['python'], start_year: 2027,
+    duration_months: 6, enrolled: false, search: { terms: [], countries: [] },
+  },
+  saved_by_user: false, tracks: { ai_eng: 'AI' }, languages: { en: 'english' },
+}
+
+describe('settings and profile', () => {
+  it('saves preferences, switches agent and rescores', async () => {
+    const started: string[] = []
+    const fake = (kind: string) => () => {
+      started.push(kind)
+      return { cmd: process.execPath, args: ['-e', ''], json: false }
+    }
+    const runner = new TaskRunner(root, { collect: fake('collect'), tailor: fake('tailor'), rescore: fake('rescore'), onboard: fake('onboard') })
+    const { app } = setup({ runner, agentAvailable: (id) => id === 'codex', loadPrefs: async () => DUMP })
+    const s = await (await app.request('http://localhost/api/settings')).json()
+    expect(s.agents.map((a: { id: string; installed: boolean }) => [a.id, a.installed]))
+      .toEqual([['claude', false], ['codex', true], ['gemini', false]])
+
+    const bad = await app.request('http://localhost/api/settings', { method: 'PUT', headers: H, body: JSON.stringify({ prefs: { agent: 'gpt' } }) })
+    expect(bad.status).toBe(400)
+    const put = await app.request('http://localhost/api/settings', {
+      method: 'PUT', headers: H, body: JSON.stringify({ prefs: { agent: 'codex', sectors: { love: ['music'], like: [] } } }),
+    })
+    expect(put.status).toBe(200)
+    const saved = JSON.parse(fs.readFileSync(path.join(root, 'settings.json'), 'utf8'))
+    expect(saved).toMatchObject({ agent: 'codex', saved_by_user: true })
+    expect(started).toEqual(['rescore'])
+
+    // the overview names the chosen agent; "passioni" now means the sectors the user loves
+    const ov = await (await app.request('http://localhost/api/overview')).json()
+    expect(ov.agent).toMatchObject({ id: 'codex', short: 'Codex', installed: true })
+    expect(ov.profileReady).toBe(false)
+    const tailor = await app.request('http://localhost/api/jobs/1/tailor', { method: 'POST', headers: H })
+    expect((await tailor.json()).error).toMatch(/profilo/)
+    await new Promise((r) => setTimeout(r, 300)) // let the rescore end before the folder goes
+  })
+
+  it('builds the profile from an uploaded CV, then asks and takes answers', async () => {
+    const runs: string[] = []
+    const runner = new TaskRunner(root, {
+      collect: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      tailor: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      rescore: () => {
+        runs.push('rescore')
+        return { cmd: process.execPath, args: ['-e', ''], json: false }
+      },
+      onboard: () => {
+        runs.push('onboard')
+        // what the agent writes: the profile, the proposed preferences and its questions
+        const script = `const fs=require('fs');const p=require('path');const r=${JSON.stringify(root)};
+          fs.mkdirSync(p.join(r,'cv','master'),{recursive:true});
+          fs.writeFileSync(p.join(r,'cv','master','master_profile.yaml'),'personal: {}');
+          fs.writeFileSync(p.join(r,'onboarding','proposta_preferenze.json'),JSON.stringify({roles:['consulting'],agent:'gemini'}));
+          fs.writeFileSync(p.join(r,'onboarding','questions.json'),JSON.stringify([{id:'a',question:'Quando ti laurei?'}]));`
+        return { cmd: process.execPath, args: ['-e', script], json: false }
+      },
+    })
+    const { app } = setup({
+      runner, agentAvailable: () => true, loadPrefs: async () => DUMP,
+      extractCv: async (_file, out) => fs.writeFileSync(out, 'cv text'),
+    })
+    const empty = await app.request('http://localhost/api/profile/onboard', { method: 'POST', headers: H })
+    expect((await empty.json()).error).toMatch(/CV/)
+
+    const form = new FormData()
+    form.append('file', new File(['%PDF-1.4'], 'Il mio CV.exe'))
+    const wrong = await app.request('http://localhost/api/profile/cv', { method: 'POST', headers: { 'x-jobhunt': '1' }, body: form })
+    expect(wrong.status).toBe(400)
+
+    const ok = new FormData()
+    ok.append('file', new File(['%PDF-1.4'], 'Il mio CV.pdf'))
+    const up = await (await app.request('http://localhost/api/profile/cv', { method: 'POST', headers: { 'x-jobhunt': '1' }, body: ok })).json()
+    expect(up.running).toBe(true)
+    expect(up.cvFile).toMatch(/^cv_\d{4}-\d{2}-\d{2}\.pdf$/)
+    await new Promise((r) => setTimeout(r, 800))
+
+    const state = await (await app.request('http://localhost/api/profile')).json()
+    expect(state).toMatchObject({ hasMaster: true, running: false, questions: [{ id: 'a', question: 'Quando ti laurei?', hint: '' }] })
+    // proposed preferences applied (never the agent), then a rescore
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'settings.json'), 'utf8')))
+      .toEqual({ roles: ['consulting'], sectors: { love: [], like: [] } })
+    expect(runs).toEqual(['onboard', 'rescore'])
+
+    const none = await app.request('http://localhost/api/profile/answers', { method: 'POST', headers: H, body: JSON.stringify({ answers: { a: ' ' } }) })
+    expect(none.status).toBe(400)
+    const ans = await app.request('http://localhost/api/profile/answers', {
+      method: 'POST', headers: H, body: JSON.stringify({ answers: { a: 'Marzo 2027' } }),
+    })
+    expect(ans.status).toBe(200)
+    expect(fs.readFileSync(path.join(root, 'onboarding', 'answers.md'), 'utf8')).toContain('## Quando ti laurei?\n\nMarzo 2027')
+    expect(runs.at(-1)).toBe('onboard')
+    await new Promise((r) => setTimeout(r, 500))
+  })
+})
+
+describe('agents', () => {
+  it('starts each CLI its own way, with access to the data folder', () => {
+    const where = { app: '/app', home: '/data' }
+    const claude = agentCommand('claude', 'tailor', '7', where)
+    expect(claude.cmd).toBe('claude')
+    expect(claude.json).toBe(true)
+    expect(claude.args).toEqual(expect.arrayContaining(['--add-dir', '/data', '--allowedTools']))
+    expect(claude.args[1]).toMatch(/^\/tailor 7/)
+    const codex = agentCommand('codex', 'onboard', '', where)
+    expect(codex.args.slice(0, 2)).toEqual(['exec', '--full-auto'])
+    expect(codex.args).toEqual(expect.arrayContaining(['--add-dir', '/data']))
+    expect(agentPrompt('gemini', 'tailor', '7')).toMatch(/\.claude\/skills\/tailor\/SKILL\.md.*argomenti: 7/)
+    expect(agentCommand('gemini', 'tailor', '7', { app: '/app', home: '/app' }).args).not.toContain('--include-directories')
+  })
+
+  it('finds the data folder', () => {
+    expect(resolveHome(root, { JOBHUNT_HOME: '/tmp/x' })).toBe('/tmp/x')
+    expect(resolveHome(root, {})).toBe(path.join(os.homedir(), 'jobhunt-data'))
+    writeMaster()
+    expect(resolveHome(root, {})).toBe(root)
   })
 })

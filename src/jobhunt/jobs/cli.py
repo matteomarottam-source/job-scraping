@@ -10,6 +10,7 @@
     uv run jobhunt-jobs discover helsing deepl  # which public ATS board a company uses
     uv run jobhunt-jobs rescore                 # after changing the scoring rules
     uv run jobhunt-jobs export jobs.csv
+    uv run jobhunt-jobs where                   # where the user's data lives (JSON)
 """
 
 from __future__ import annotations
@@ -25,18 +26,20 @@ from pathlib import Path
 
 import yaml
 
+from .. import paths
+from ..prefs import TRACKS
+from ..prefs import load as load_prefs
 from . import db
 from .companies import Company, load_companies
 from .http import FetchError
 from .score import assess, title_gate
 from .sectors import SECTORS
 from .sources.ats import FETCHERS, probe
-from .sources.jobspy_source import build_queries, build_sector_queries, run_queries
+from .sources.jobspy_source import build_queries, build_sector_queries, run_queries, search_config
 
-ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_DB = ROOT / "data" / "jobs.db"
-DEFAULT_COMPANIES = ROOT / "config" / "companies.yaml"
-DEFAULT_SEARCH = ROOT / "config" / "search.yaml"
+DEFAULT_DB = paths.db_path()
+DEFAULT_COMPANIES = paths.config_file("companies.yaml")
+DEFAULT_SEARCH = paths.config_file("search.yaml")
 
 
 def _fetch_board(c: Company):
@@ -87,9 +90,10 @@ def cmd_collect(args) -> int:
 
     if args.only in (None, "jobspy"):
         cfg = (yaml.safe_load(Path(args.search).read_text(encoding="utf-8")) or {}).get("jobspy", {})
+        cfg = search_config(cfg, load_prefs())
         rotations = [("generiche", build_queries(cfg), args.jobspy_queries or cfg.get("queries_per_run", 10),
                       "jobspy_offset"),
-                     ("sport, musica e cinema", build_sector_queries(cfg),
+                     ("dei settori che ami", build_sector_queries(cfg),
                       (cfg.get("sectors") or {}).get("per_run", 4), "jobspy_sector_offset")]
         for label, queries, per_run, meta_key in rotations:
             if not queries or not per_run:
@@ -198,7 +202,7 @@ def _slug(text: str, width: int = 40) -> str:
 
 
 def application_dir(r) -> Path:
-    return ROOT / "output" / "candidature" / f"{r['id']}_{_slug(r['company'], 25)}_{_slug(r['title'])}"
+    return paths.output_dir() / "candidature" / f"{r['id']}_{_slug(r['company'], 25)}_{_slug(r['title'])}"
 
 
 def job_markdown(r) -> str:
@@ -307,11 +311,36 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_where(args) -> int:
+    """Where the app and the user's data live, for the dashboard and the agent skills."""
+    print(json.dumps({"app": str(paths.APP), "home": str(paths.home()), "db": str(args.db),
+                      "settings": str(paths.settings_path()), "master": str(paths.master_path()),
+                      "output": str(paths.output_dir()), "has_master": paths.master_path().exists()},
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_prefs(args) -> int:
+    """The user's preferences with every default filled in, and the choices the Settings page offers."""
+    from ..prefs import LANGUAGES
+    raw = {}
+    try:
+        raw = json.loads(paths.settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    print(json.dumps({"prefs": load_prefs().to_dict(), "saved_by_user": bool(isinstance(raw, dict) and raw.get("saved_by_user")),
+                      "tracks": TRACKS, "sectors": SECTORS, "languages": LANGUAGES}, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="jobhunt-jobs", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--db", type=Path, default=DEFAULT_DB)
     sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("where", help="where the user's data lives").set_defaults(func=cmd_where)
+    sub.add_parser("prefs", help="the user's preferences, as JSON").set_defaults(func=cmd_prefs)
 
     c = sub.add_parser("collect", help="fetch new postings")
     c.add_argument("--only", choices=["ats", "jobspy"])
@@ -324,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
     ls = sub.add_parser("list", help="show the best matches")
     ls.add_argument("--min-score", type=int, default=50)
     ls.add_argument("--status", default="new", choices=[*db.STATUSES, "all"])
-    ls.add_argument("--track", choices=["ai_eng", "ai_product", "data", "product", "swe"])
+    ls.add_argument("--track", choices=list(TRACKS))
     ls.add_argument("--level", choices=["internship", "graduate", "unknown"])
     ls.add_argument("--tier", choices=["A", "B", "C", "IT", "?"])
     ls.add_argument("--company")

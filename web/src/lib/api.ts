@@ -1,8 +1,9 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type {
-  JobDetail, JobList, Overview, PackageText, PublicTask, SectorCount, Status, TailorQueue,
+  JobDetail, JobList, Overview, PackageText, Prefs, ProfileState, PublicTask, SectorCount, SettingsData, Status, TailorQueue,
 } from '@shared/types'
+import { DEFAULT_PASSIONS } from '@/lib/format'
 
 export class ApiError extends Error {}
 
@@ -44,6 +45,28 @@ const qs = (f: JobFilters) => {
 // ------------------------------------------------------------------ queries
 export const useOverview = () =>
   useQuery({ queryKey: ['overview'], queryFn: () => request<Overview>('/api/overview') })
+
+/** The agent CLI in use, as said in sentences ("Claude", "Codex", "Gemini"). */
+export function useAgentName(): string {
+  return useOverview().data?.agent.short ?? 'Claude'
+}
+
+const agentName = () => queryClient.getQueryData<Overview>(['overview'])?.agent.short ?? 'Claude'
+
+/** The sectors the user loves (Settings). */
+export function usePassions(): string[] {
+  return useOverview().data?.passions ?? DEFAULT_PASSIONS
+}
+
+export const useSettings = () =>
+  useQuery({ queryKey: ['settings'], queryFn: () => request<SettingsData>('/api/settings'), staleTime: 60_000 })
+
+export const useProfile = () =>
+  useQuery({
+    queryKey: ['profile'],
+    queryFn: () => request<ProfileState>('/api/profile'),
+    refetchInterval: (q) => (q.state.data?.running ? 3_000 : false),
+  })
 
 export const useJobs = (f: JobFilters) =>
   useQuery({
@@ -135,7 +158,7 @@ export const useTailorQueue = () =>
     refetchInterval: (q) => (q.state.data?.running || q.state.data?.queue.length ? 3_000 : 20_000),
   })
 
-/** Where an offer stands in Claude's queue: preparing now, waiting (1 = next), or not queued. */
+/** Where an offer stands in the agent's queue: preparing now, waiting (1 = next), or not queued. */
 export function useQueueSpot(id: number): 'running' | number | null {
   const { data } = useTailorQueue()
   if (data?.running === id) return 'running'
@@ -149,9 +172,9 @@ export function useTailor() {
     mutationFn: (id: number) => request<TailorQueue>(`/api/jobs/${id}/tailor`, { method: 'POST' }),
     onSuccess: (q, id) => {
       if (q.running === id) {
-        toast.success('Claude ha iniziato a preparare il pacchetto', { description: 'Ci vogliono alcuni minuti. Puoi continuare a usare l’app.' })
+        toast.success(`${agentName()} ha iniziato a preparare il pacchetto`, { description: 'Ci vogliono alcuni minuti. Puoi continuare a usare l’app.' })
       } else {
-        toast.success('Messa in coda', { description: 'Claude la prepara appena finisce quelle prima.' })
+        toast.success('Messa in coda', { description: `${agentName()} la prepara appena finisce quelle prima.` })
       }
       invalidate()
     },
@@ -165,7 +188,7 @@ export function useTailorAll() {
     mutationFn: () => request<TailorQueue>('/api/tailor/all', { method: 'POST', body: '{}' }),
     onSuccess: (q) => {
       const n = q.queue.length + (q.running ? 1 : 0)
-      toast.success(`Claude prepara ${n} ${n === 1 ? 'pacchetto' : 'pacchetti'}, uno alla volta`, {
+      toast.success(`${agentName()} prepara ${n} ${n === 1 ? 'pacchetto' : 'pacchetti'}, uno alla volta`, {
         description: 'Vanno da soli: li trovi in “Pronte da inviare” man mano che finiscono.',
       })
       invalidate()
@@ -191,4 +214,53 @@ export function useOpenFolder() {
     mutationFn: (id: number) => request<{ ok: true }>(`/api/jobs/${id}/open-folder`, { method: 'POST' }),
     onError: (e) => toast.error(e.message),
   })
+}
+
+export function useSaveSettings() {
+  const qc = useQueryClient()
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: (prefs: Prefs) => request<SettingsData>('/api/settings', { method: 'PUT', body: JSON.stringify({ prefs }) }),
+    onSuccess: (data) => {
+      qc.setQueryData(['settings'], data)
+      toast.success('Impostazioni salvate', { description: 'Ricalcolo i punteggi delle offerte con le nuove preferenze.' })
+      invalidate()
+    },
+    onError: (e) => toast.error(e.message),
+  })
+}
+
+function useProfileMutation<T>(fn: (arg: T) => Promise<ProfileState>, done: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (state) => {
+      qc.setQueryData(['profile'], state)
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+      toast.success(done, { description: `${agentName()} ci mette qualche minuto: puoi restare su questa pagina.` })
+    },
+    onError: (e) => toast.error(e.message),
+  })
+}
+
+export function useUploadCv() {
+  return useProfileMutation(async (file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    const res = await fetch('/api/profile/cv', { method: 'POST', headers: { 'X-Jobhunt': '1' }, body })
+    if (!res.ok) throw new ApiError((await res.json().catch(() => ({}))).error ?? `Errore ${res.status}`)
+    return res.json() as Promise<ProfileState>
+  }, 'CV caricato')
+}
+
+export function useSendAnswers() {
+  return useProfileMutation(
+    (answers: Record<string, string>) =>
+      request<ProfileState>('/api/profile/answers', { method: 'POST', body: JSON.stringify({ answers }) }),
+    'Risposte inviate',
+  )
+}
+
+export function useStartOnboard() {
+  return useProfileMutation(() => request<ProfileState>('/api/profile/onboard', { method: 'POST', body: '{}' }), 'Profilo in aggiornamento')
 }

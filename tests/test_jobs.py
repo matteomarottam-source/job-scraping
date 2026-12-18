@@ -244,7 +244,7 @@ def test_describe_saves_pasted_text_and_rescores(tmp_path, monkeypatch, capsys):
     db.upsert(conn, j, assess(j))
     conn.commit()
     before = conn.execute("SELECT id, score FROM jobs").fetchone()
-    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path))
     monkeypatch.setattr("sys.stdin", io.StringIO("corto"))
     assert cli.main(["--db", str(path), "describe", str(before["id"])]) == 2
     text = "Build LLM agents and RAG evaluation in Python. 6 months internship in Berlin, starting 2027. " * 2
@@ -297,3 +297,57 @@ def test_sector_queries_interleave():
     assert [(q.term, q.category) for q in qs] == [("a", "sports"), ("m", "music"), ("f", "film"),
                                                     ("b", "sports"), ("c", "sports")]
     assert all(q.location == "Europe" and not q.country_indeed for q in qs)
+
+
+# ---- preferences of other users (friends: engineering, consulting)
+def test_prefs_from_settings_file(tmp_path, monkeypatch):
+    import json
+
+    from jobhunt import paths, prefs
+    monkeypatch.setenv("JOBHUNT_HOME", str(tmp_path))
+    assert paths.home() == tmp_path and paths.db_path() == tmp_path / "data" / "jobs.db"
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "agent": "codex", "roles": ["consulting", "engineering", "nope"], "languages": ["en", "it", "de"],
+        "countries": {"first": ["it", "de"], "also": [], "home": "IT"}, "start_year": "soon"}))
+    p = prefs.load(refresh=True)
+    assert p.agent == "codex" and p.roles == ["consulting", "engineering"]
+    assert p.countries.first == ["IT", "DE"] and p.start_year == 2027   # bad value -> default
+    (tmp_path / "settings.json").write_text("{not json")
+    assert prefs.load(refresh=True) == prefs.Prefs()
+
+
+def test_scoring_follows_the_users_roles():
+    from jobhunt.prefs import Countries, Prefs
+    friend = Prefs(roles=["consulting", "engineering", "operations"], languages=["en", "it", "de"],
+                   countries=Countries(first=["IT", "DE", "CH"], also=[], home="IT"))
+    strategy = job("Strategy Consulting Intern", "Python and Excel.", locs=["Milan, Italy"])
+    mech = job("Mechanical Engineer Intern", "CAD and FEM, German required.", locs=["Munich, Germany"])
+    ai = job("AI Engineer Intern", "Python, LLM.")
+    # the original user: consulting is only a "product" title, mechanical only "swe"
+    assert assess(strategy, TODAY).track == "product" and assess(mech, TODAY).track == "swe"
+    s, m, a = (assess(j, TODAY, friend) for j in (strategy, mech, ai))
+    assert s.track == "consulting" and s.tier == "A" and "+40 ruolo consulting" in s.reasons
+    assert m.track == "engineering" and "-10 lingua che non parli" not in m.reasons
+    assert a.rejected == "fuori target"
+    assert title_gate("Business Analyst", prefs=friend) and not title_gate("Business Analyst")
+
+
+def test_student_friends_keep_enrolment_only_internships():
+    from jobhunt.prefs import Prefs
+    j = job("AI Intern", "You must be currently enrolled in a university.")
+    assert "richiede iscrizione all'università" in assess(j, TODAY).flags
+    assert "richiede iscrizione all'università" not in assess(j, TODAY, Prefs(enrolled=True)).flags
+
+
+def test_search_config_follows_prefs():
+    from jobhunt.jobs.sources.jobspy_source import search_config
+    from jobhunt.prefs import Prefs, Search, Sectors
+    cfg = {"terms": ["ai intern"], "locations": [{"location": "Germany"}],
+           "sectors": {"per_run": 2, "locations": [], "sports": ["x"], "music": ["y"]}}
+    assert search_config(cfg, Prefs()) == cfg
+    out = search_config(cfg, Prefs(search=Search(terms=["consulting intern"], countries=["IT", "GB"]),
+                                   sectors=Sectors(love=["music"], like=[])))
+    assert out["terms"] == ["consulting intern"]
+    assert out["locations"] == [{"location": "Italy", "country_indeed": "italy"},
+                                {"location": "United Kingdom", "country_indeed": "uk"}]
+    assert set(out["sectors"]) == {"per_run", "locations", "music"}

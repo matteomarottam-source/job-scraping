@@ -24,7 +24,7 @@ import { Page } from '@/components/page'
 import { TaskDialog } from '@/components/tasks-indicator'
 import { useMove } from '@/lib/actions'
 import {
-  useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
+  useAgentName, useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
 } from '@/lib/api'
 import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -152,6 +152,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
   const move = useMove()
   const tailor = useTailor()
   const openFolder = useOpenFolder()
+  const agent = useAgentName()
   const { data: tasks } = useTasks()
   const [log, setLog] = useState<string | null>(null)
   const task = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id && t.status === 'running')
@@ -171,7 +172,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
 
   if (job.tailoring || task || spot === 'running') {
     icon = <Loader2 className="animate-spin" />
-    title = 'Claude sta preparando il pacchetto'
+    title = `${agent} sta preparando il pacchetto`
     text = <span className="line-clamp-1">{task?.last || 'Avvio…'}</span>
     buttons = task && <Button variant="outline" size="xl" onClick={() => setLog(task.id)}>Vedi i passaggi</Button>
   } else {
@@ -195,13 +196,13 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
         } else if (typeof spot === 'number') {
           icon = <Clock />
           title = spot === 1 ? 'In coda: è la prossima' : `In coda: ${spot}ª`
-          text = 'Claude prepara un pacchetto alla volta e parte da solo con questa appena finisce le altre. Non devi fare niente.'
+          text = `${agent} prepara un pacchetto alla volta e parte da solo con questa appena finisce le altre. Non devi fare niente.`
         } else {
           title = 'Prepara il pacchetto su misura'
-          text = 'Claude scrive CV, lettera, risposte ai moduli e messaggi per i recruiter, usando solo esperienze vere del tuo profilo. Servono 3–5 minuti.'
+          text = `${agent} scrive CV, lettera, risposte ai moduli e messaggi per i recruiter, usando solo esperienze vere del tuo profilo. Servono 3–5 minuti.`
           buttons = (
             <Button size="xl" onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
-              <Sparkles data-icon="inline-start" /> Prepara con Claude
+              <Sparkles data-icon="inline-start" /> Prepara con {agent}
             </Button>
           )
         }
@@ -288,7 +289,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
               )}
               {job.package.dir && job.status !== 'new' && (
                 <DropdownMenuItem disabled={!!task || spot !== null || !job.description} onClick={() => tailor.mutate(job.id)}>
-                  <Sparkles /> Rifai il pacchetto con Claude
+                  <Sparkles /> Rifai il pacchetto con {agent}
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
@@ -383,6 +384,7 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
 function PasteDescription({ job }: { job: JobDetail }) {
   const [text, setText] = useState('')
   const save = useSaveDescription(job.id)
+  const agent = useAgentName()
   return (
     <Card>
       <CardHeader>
@@ -390,7 +392,7 @@ function PasteDescription({ job }: { job: JobDetail }) {
         <p className="text-sm text-muted-foreground">
           Questa offerta è arrivata senza descrizione (succede con LinkedIn e Indeed).{' '}
           <a href={job.url} target="_blank" rel="noreferrer" className="font-medium text-primary-strong hover:underline">Apri l’annuncio</a>,
-          copia tutto il testo e incollalo qui: ricalcolo il punteggio e Claude potrà usarlo.
+          copia tutto il testo e incollalo qui: ricalcolo il punteggio e {agent} potrà usarlo.
         </p>
       </CardHeader>
       <CardContent className="space-y-3">

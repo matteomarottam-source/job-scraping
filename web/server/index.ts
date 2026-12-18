@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.ts'
+import { resolveHome } from './home.ts'
 
 const WEB = path.resolve(import.meta.dirname, '..')
 const ROOT = path.resolve(WEB, '..')
@@ -21,7 +22,8 @@ const { values } = parseArgs({
   },
 })
 
-const { app } = createApp({ root: ROOT, dbPath: values.db })
+const HOME = resolveHome(ROOT)
+const { app } = createApp({ root: ROOT, home: HOME, dbPath: values.db })
 
 if (fs.existsSync(DIST)) {
   const rel = path.relative(process.cwd(), DIST)
@@ -32,9 +34,13 @@ if (fs.existsSync(DIST)) {
 const port = Number(values.port)
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, () => {
   const url = `http://127.0.0.1:${port}`
-  console.log(`\n  jobhunt è aperto su ${url}  (Ctrl+C per chiudere)\n`)
+  console.log(`\n  jobhunt è aperto su ${url}  (Ctrl+C per chiudere)`)
+  if (HOME !== ROOT) console.log(`  I tuoi dati sono in ${HOME}`)
+  console.log('')
   if (!values['no-browser'] && fs.existsSync(DIST)) {
-    spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref()
+    const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+      : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['xdg-open', [url]]
+    spawn(cmd as string, args as string[], { detached: true, stdio: 'ignore' }).unref()
   }
 })
 

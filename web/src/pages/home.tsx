@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, Heart, ListChecks, Send, Sparkles } from 'lucide-react'
+import { ArrowRight, FileCheck2, FileUp, Heart, ListChecks, Send, Sparkles, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -9,8 +9,8 @@ import { JobRow } from '@/components/job-row'
 import { Page, PageHeader, SectionTitle } from '@/components/page'
 import { SectorGrid } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
-import { useJobs, useOverview } from '@/lib/api'
-import { greeting } from '@/lib/format'
+import { useJobs, useOverview, usePassions } from '@/lib/api'
+import { greeting, passionsTitle } from '@/lib/format'
 
 export function HomePage() {
   const { data, isLoading } = useOverview()
@@ -45,7 +45,7 @@ export function HomePage() {
     {
       n: 2, icon: Sparkles, title: 'Prepara i pacchetti', count: s.shortlisted,
       text: s.shortlisted === 1 ? 'offerta da preparare' : 'offerte da preparare',
-      hint: 'Claude scrive CV, lettera e risposte su misura.',
+      hint: `${data.agent.short} scrive CV, lettera e risposte su misura.`,
       to: '/candidature?fase=shortlisted', cta: 'Prepara',
     },
     {
@@ -64,6 +64,8 @@ export function HomePage() {
         description={today}
         actions={<CollectButton />}
       />
+
+      <SetupCard profileReady={data.profileReady} agent={data.agent} />
 
       <Card className="overflow-hidden">
         <CardContent className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
@@ -179,6 +181,7 @@ export function HomePage() {
 /** The best new offers in sport, music and cinema, which would otherwise drown among the AI labs. */
 function PassionOffers() {
   const { data } = useJobs({ status: 'new', sector: 'passioni', limit: 3 })
+  const passions = usePassions()
   const move = useMove()
   if (!data?.total) return null
   return (
@@ -193,7 +196,7 @@ function PassionOffers() {
         }
       >
         <span className="inline-flex items-center gap-2">
-          <Heart className="size-4 fill-[#ff6b8b] text-[#ff6b8b]" aria-hidden /> Sport, musica e cinema
+          <Heart className="size-4 fill-[#ff6b8b] text-[#ff6b8b]" aria-hidden /> {passionsTitle(passions)}
         </span>
       </SectionTitle>
       <Card className="py-0">
@@ -213,5 +216,35 @@ function Stat({ label, value }: { label: string; value: number }) {
       <p className="tabular font-heading text-3xl font-bold">{value}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
+  )
+}
+
+/** First run: no profile yet, or the chosen agent CLI is missing. Points to Settings. */
+function SetupCard({ profileReady, agent }: { profileReady: boolean; agent: { label: string; installed: boolean } }) {
+  if (profileReady && agent.installed) return null
+  const first = !profileReady
+  return (
+    <Card className="mb-6 bg-peach">
+      <CardContent className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-card text-ink brut-sm [&_svg]:size-6">
+          {first ? <FileUp /> : <TriangleAlert />}
+        </span>
+        <div className="flex-1">
+          <p className="font-heading text-xl font-bold">
+            {first ? 'Benvenuto! Per iniziare, carica il tuo CV' : `${agent.label} non è installato`}
+          </p>
+          <p className="mt-1 text-sm">
+            {first
+              ? 'Dal CV costruisco il tuo profilo, poi ti faccio qualche domanda per completarlo. Servono pochi minuti.'
+              : 'Senza un agente AI non posso preparare i pacchetti. Installalo, oppure scegline un altro in Impostazioni.'}
+          </p>
+        </div>
+        <Button asChild size="xl">
+          <Link to="/impostazioni">
+            {first ? 'Carica il CV' : 'Apri Impostazioni'} <ArrowRight data-icon="inline-end" />
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
   )
 }

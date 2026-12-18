@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, House, Inbox } from 'lucide-react'
+import { BriefcaseBusiness, House, Inbox, Settings } from 'lucide-react'
 import { NavLink, useLocation } from 'react-router'
 import { Progress } from '@/components/ui/progress'
 import {
@@ -19,6 +19,10 @@ export function AppSidebar() {
     {
       to: '/candidature', label: 'Candidature', icon: BriefcaseBusiness, count: active,
       match: (p: string) => p.startsWith('/candidature'),
+    },
+    {
+      to: '/impostazioni', label: 'Impostazioni', icon: Settings, count: undefined,
+      match: (p: string) => p.startsWith('/impostazioni'),
     },
   ]
   const target = data?.weeklyTarget[0] ?? 15

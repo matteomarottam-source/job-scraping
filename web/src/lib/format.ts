@@ -17,6 +17,10 @@ export const TRACK_LABEL: Record<Track, string> = {
   data: 'Data & ML',
   product: 'Product',
   swe: 'Software',
+  consulting: 'Consulenza',
+  engineering: 'Ingegneria',
+  operations: 'Operations',
+  finance: 'Finanza',
 }
 
 /** Industries, in the order the app lists them (same keys as src/jobhunt/jobs/sectors.py). */
@@ -24,10 +28,10 @@ export const SECTORS = [
   'sports', 'music', 'film', 'gaming', 'ai', 'tech', 'finance', 'consulting', 'mobility',
   'aerospace', 'energy', 'health', 'consumer', 'industry', 'public', 'other',
 ] as const
-export const PASSION_SECTORS = ['sports', 'music', 'film'] as const
+export const DEFAULT_PASSIONS = ['sports', 'music', 'film']
 
 export const SECTOR_LABEL: Record<string, string> = {
-  passioni: 'Sport, musica e cinema',
+  passioni: 'I settori che ami',
   sports: 'Sport e calcio',
   music: 'Musica e audio',
   film: 'Cinema e video',
@@ -94,4 +98,14 @@ export function shortDate(iso: string) {
 export function greeting() {
   const h = new Date().getHours()
   return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'
+}
+
+const PASSION_SHORT: Record<string, string> = { sports: 'sport', music: 'musica', film: 'cinema', gaming: 'videogiochi' }
+
+/** "Sport, musica e cinema": the sectors the user loves, as a heading. */
+export function passionsTitle(passions: string[]): string {
+  const names = passions.map((s) => PASSION_SHORT[s] ?? (SECTOR_LABEL[s] ?? s).toLowerCase())
+  if (!names.length) return 'I settori che ami'
+  const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0]
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }

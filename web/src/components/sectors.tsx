@@ -3,25 +3,26 @@
 import { ArrowRight, Heart } from 'lucide-react'
 import { Link } from 'react-router'
 import { sectorStyle } from '@/lib/sector-style'
-import { useSectors } from '@/lib/api'
-import { PASSION_SECTORS, SECTORS, SECTOR_LABEL } from '@/lib/format'
+import { usePassions, useSectors } from '@/lib/api'
+import { SECTORS, SECTOR_LABEL, passionsTitle } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 function useCounts(status: string) {
   const { data } = useSectors(status)
+  const loved = usePassions()
   const by = new Map((data ?? []).map((r) => [r.sector, r.count]))
   const total = [...by.values()].reduce((a, b) => a + b, 0)
-  const passions = PASSION_SECTORS.reduce((n, s) => n + (by.get(s) ?? 0), 0)
-  return { loaded: !!data, by, total, passions }
+  const passions = loved.reduce((n, s) => n + (by.get(s) ?? 0), 0)
+  return { loaded: !!data, by, total, passions, loved }
 }
 
 /** One chip per industry with its count; the selected one is filled in ink. */
 export function SectorChips({ status, value, onChange }: { status: string; value: string; onChange: (v: string) => void }) {
-  const { loaded, by, total, passions } = useCounts(status)
+  const { loaded, by, total, passions, loved } = useCounts(status)
   if (!loaded) return <div className="h-9" />
   const chips = [
     { key: '', label: 'Tutti i settori', count: total },
-    ...(passions || value === 'passioni' ? [{ key: 'passioni', label: SECTOR_LABEL.passioni, count: passions }] : []),
+    ...(passions || value === 'passioni' ? [{ key: 'passioni', label: passionsTitle(loved), count: passions }] : []),
     ...SECTORS.filter((s) => (by.get(s) ?? 0) > 0 || value === s).map((s) => ({ key: s, label: SECTOR_LABEL[s], count: by.get(s) ?? 0 })),
   ]
   return (
@@ -68,7 +69,7 @@ export function SectorChips({ status, value, onChange }: { status: string; value
 
 /** Home: a tile per industry with offers to review, the user's passions first. */
 export function SectorGrid() {
-  const { loaded, by } = useCounts('new')
+  const { loaded, by, loved } = useCounts('new')
   if (!loaded) return null
   const sectors = SECTORS.filter((s) => (by.get(s) ?? 0) > 0)
   if (!sectors.length) return null
@@ -77,7 +78,7 @@ export function SectorGrid() {
       {sectors.map((s) => {
         const st = sectorStyle(s)
         const n = by.get(s) ?? 0
-        const passion = (PASSION_SECTORS as readonly string[]).includes(s)
+        const passion = loved.includes(s)
         return (
           <li key={s}>
             <Link

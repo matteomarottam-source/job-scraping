@@ -8,13 +8,13 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { CompanyMark, SectorTag, StatusBadge } from '@/components/job-bits'
 import { Page, PageHeader } from '@/components/page'
 import { useMove } from '@/lib/actions'
-import { useJobs, useOverview, useQueueSpot, useTailor, useTailorAll, useTailorQueue, useTasks } from '@/lib/api'
+import { useAgentName, useJobs, useOverview, useQueueSpot, useTailor, useTailorAll, useTailorQueue, useTasks } from '@/lib/api'
 import { ago, place } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const STAGES: { key: string; label: string; statuses: Status[]; empty: string }[] = [
   { key: 'shortlisted', label: 'Da preparare', statuses: ['shortlisted'], empty: 'Scegli le offerte che ti interessano in Offerte: arrivano qui.' },
-  { key: 'prepared', label: 'Pronte da inviare', statuses: ['prepared'], empty: 'Quando Claude finisce un pacchetto, lo trovi qui da rileggere e inviare.' },
+  { key: 'prepared', label: 'Pronte da inviare', statuses: ['prepared'], empty: 'Quando un pacchetto è pronto, lo trovi qui da rileggere e inviare.' },
   { key: 'applied', label: 'Inviate', statuses: ['applied'], empty: 'Le candidature inviate in attesa di risposta.' },
   { key: 'interview', label: 'Colloqui', statuses: ['interview'], empty: 'Qui finiscono le aziende che ti chiamano.' },
   { key: 'closed', label: 'Esito', statuses: ['offer', 'rejected'], empty: 'Offerte ricevute e candidature chiuse.' },
@@ -26,7 +26,7 @@ export function ApplicationsPage() {
   const stage = STAGES.find((s) => s.key === params.get('fase')) ?? STAGES[0]
   const { data, isLoading } = useJobs({ status: stage.statuses.join(','), sort: 'updated', limit: 200 })
   const { data: q } = useTailorQueue()
-  // In "Da preparare" the list follows Claude's queue: the one being prepared, then the next ones.
+  // In "Da preparare" the list follows the agent's queue: the one being prepared, then the next ones.
   const rank = (id: number) => (q?.running === id ? -1 : (q?.queue.indexOf(id) ?? -1) >= 0 ? q!.queue.indexOf(id) : 1e9)
   const items = stage.key === 'shortlisted' && data
     ? [...data.items].sort((a, b) => rank(a.id) - rank(b.id))
@@ -104,10 +104,11 @@ export function ApplicationsPage() {
   )
 }
 
-/** Claude works through "Da preparare" on its own: this says how far it is, or starts the leftovers. */
+/** The agent works through "Da preparare" on its own: this says how far it is, or starts the leftovers. */
 function QueueBar() {
   const { data: q } = useTailorQueue()
   const all = useTailorAll()
+  const agent = useAgentName()
   if (!q) return null
   const waiting = q.queue.length + (q.running ? 1 : 0)
   if (!waiting && !q.unprepared) return null
@@ -117,7 +118,7 @@ function QueueBar() {
       <p className="min-w-0 flex-1 text-sm">
         {waiting ? (
           <>
-            <span className="font-medium">Claude sta preparando {waiting} {waiting === 1 ? 'pacchetto' : 'pacchetti'}</span>
+            <span className="font-medium">{agent} sta preparando {waiting} {waiting === 1 ? 'pacchetto' : 'pacchetti'}</span>
             <span className="text-muted-foreground"> · uno alla volta, in automatico. Puoi chiudere questa pagina.</span>
           </>
         ) : (
@@ -140,6 +141,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
   const move = useMove()
   const tailor = useTailor()
   const spot = useQueueSpot(job.id)
+  const agent = useAgentName()
   const { data: tasks } = useTasks()
   const task = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id && t.status === 'running')
   const last = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id) // newest first
@@ -151,7 +153,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
       if (task || spot === 'running') {
         hint = (
           <span className="flex items-center gap-1.5 text-primary-strong">
-            <Loader2 className="size-3.5 animate-spin" /> Claude sta preparando il pacchetto…
+            <Loader2 className="size-3.5 animate-spin" /> {agent} sta preparando il pacchetto…
           </span>
         )
       } else if (typeof spot === 'number') {
@@ -170,7 +172,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
       } else if (last?.status === 'failed') {
         hint = (
           <span className="flex items-center gap-1.5 text-destructive">
-            <AlertTriangle className="size-3.5" /> Claude non è riuscito a finire il pacchetto
+            <AlertTriangle className="size-3.5" /> {agent} non è riuscito a finire il pacchetto
           </span>
         )
         actions = (
@@ -184,7 +186,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
       } else {
         actions = (
           <Button onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
-            <Sparkles data-icon="inline-start" /> Prepara con Claude
+            <Sparkles data-icon="inline-start" /> Prepara con {agent}
           </Button>
         )
       }

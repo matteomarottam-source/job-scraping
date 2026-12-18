@@ -16,6 +16,9 @@ output/
 __pycache__/
 .venv/
 prompts/
+settings.json
+onboarding/
+tools/
 # Sistema e strumenti locali
 .DS_Store
 .pytest_cache/

@@ -5,6 +5,8 @@ argument-hint: "<id offerta> [altri id...]"
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash(uv run jobhunt-jobs:*), Bash(uv run jobhunt-cv:*), Bash(ls:*), Bash(cat:*)
 ---
 
+<!-- Funziona con qualsiasi CLI agente (Claude Code, Codex, Gemini): niente funzioni specifiche di una sola. -->
+
 # /tailor — pacchetto di candidatura per un'offerta
 
 Offerte richieste: $ARGUMENTS
@@ -12,18 +14,27 @@ Offerte richieste: $ARGUMENTS
 Il lavoro è semi-automatico: prepari tutto, **l'utente rilegge e invia**. Non inviare mai
 candidature, messaggi o email, non compilare moduli online, non accedere a LinkedIn.
 
+## Dove sono i file
+
+Esegui per prima cosa `uv run jobhunt-jobs where`: stampa in JSON la cartella dei dati
+dell'utente (`home`), il profilo (`master`) e le preferenze (`settings`). Da qui in poi
+`HOME/...` è un percorso dentro quella cartella (per l'utente originale coincide con il progetto).
+I comandi `uv run ...` si lanciano dalla cartella del progetto, quella in cui sei avviato.
+
 ## Regole che non si discutono
 
-1. **Mai inventare.** Ogni fatto, skill e numero viene da `cv/master/master_profile.yaml`.
+1. **Mai inventare.** Ogni fatto, skill e numero viene da `HOME/cv/master/master_profile.yaml`.
    Se l'annuncio chiede qualcosa che il master non ha, è una *lacuna*: va nel report, non nel CV.
    Si può riformulare con le parole dell'annuncio solo ciò che è già vero.
 2. **Numeri riservati.** Le metriche con `confidential: true` (e le varianti `full`) non si usano,
    a meno che l'utente non abbia detto in chat che l'azienda ha dato l'ok. Quindi niente
    `--allow-confidential` di default.
 3. **Lingua.** CV, lettera, risposte e outreach in inglese. Il report e i messaggi all'utente in
-   italiano. Se l'annuncio è in portoghese o spagnolo, chiedi se vuole la lettera in quella lingua.
+   italiano. Se l'annuncio è scritto in un'altra lingua che l'utente parla (`languages` in
+   `HOME/settings.json`), scrivi lettera e risposte in quella lingua e dillo nel report.
 4. **Niente prima persona nel CV** (né "I", né "my"). Nella lettera e nei messaggi sì.
-5. I file restano in `output/` (escluso da git): contengono dati personali.
+5. I file restano in `HOME/output/`: contengono dati personali. Non toccare file fuori da `HOME`
+   e dalla cartella del progetto.
 
 ## Procedura (per ogni id, uno alla volta)
 
@@ -35,10 +46,11 @@ candidature, messaggi o email, non compilare moduli online, non accedere a Linke
   incollare il testo in `job.md` (o in chat, e lo salvi tu). Non lavorare alla cieca.
 
 ### 2. Leggi il materiale
-- `cv/master/master_profile.yaml` tutto: STAR, `cv_bullets` (safe / tech), skill,
+- `HOME/cv/master/master_profile.yaml` tutto: STAR, `cv_bullets` (safe / tech), skill,
   `summary_fragments`, `application_facts`, `interview_story`.
-- Il CV base del tipo di ruolo: `cv/master/profiles/ai_eng.yaml` (unico per ora; per ruoli
-  product/solutions parti comunque da lì e riordina).
+- Il CV base più vicino al ruolo tra i file in `HOME/cv/master/profiles/` (es. `base.yaml`,
+  `ai_eng.yaml`): parti da lì e riordina.
+- `HOME/settings.json`: ruoli cercati, lingue parlate, settori preferiti, anno di inizio.
 
 ### 3. Analisi (prima di scrivere)
 Ricava dall'annuncio:
@@ -54,7 +66,7 @@ Ricava dall'annuncio:
 Se c'è un segnale bloccante, fermati: spiega in due righe e chiedi se procedere.
 
 ### 4. CV → `DIR/cv_spec.yaml`
-Stesso formato di `profiles/ai_eng.yaml` (riferimenti per id, il generatore rifiuta il resto).
+Stesso formato dei file in `HOME/cv/master/profiles/` (riferimenti per id, il generatore rifiuta il resto).
 - **Summary** su misura (al massimo circa 60 parole): chi è, la prova più forte per *questo*
   ruolo, la disponibilità (`summary_fragments.availability`: internship o graduate_junior). Solo
   numeri presenti nel master.
@@ -82,8 +94,8 @@ closing: "Kind regards,"
 Da 3 a 4 paragrafi, idealmente 250–330 parole:
 1. aggancio concreto all'azienda o al team (un fatto dall'annuncio) e perché questo ruolo;
 2. la storia STAR più pertinente, raccontata con i dettagli veri;
-3. una seconda prova collegata ai loro requisiti (spesso il workflow con agenti AI o l'app clinica);
-4. logistica (inizio primavera 2027, 6 mesi, trasferimento, lingue se servono) e invito al colloquio.
+3. una seconda prova collegata ai loro requisiti (un'altra storia STAR del master);
+4. logistica (inizio, durata, trasferimento e lingue da `application_facts`) e invito al colloquio.
 
 Evita le formule da modello ("I am writing to express my interest", "passionate", "dynamic
 environment", "I believe I would be a great fit") e le lodi generiche all'azienda.

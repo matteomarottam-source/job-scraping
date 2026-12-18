@@ -12,10 +12,11 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from ..location import COUNTRIES
 from ..models import Job
 
-
-SECTORS = ("sports", "music", "film")
+# Indeed wants its own country names; LinkedIn takes the plain English one.
+_INDEED = {"GB": "uk", "US": "usa", "CZ": "czech republic", "AE": "united arab emirates", "KR": "south korea"}
 
 
 @dataclass
@@ -31,10 +32,33 @@ def build_queries(cfg: dict) -> list[Query]:
             for loc in cfg.get("locations", []) for term in cfg.get("terms", [])]
 
 
+def search_location(iso: str) -> dict:
+    """ISO code -> a JobSpy location ({location, country_indeed})."""
+    name = COUNTRIES.get(iso, (iso,))[0]
+    pretty = {"GB": "United Kingdom", "US": "United States", "CZ": "Czech Republic"}.get(iso, name.title())
+    return {"location": pretty, "country_indeed": _INDEED.get(iso, name)}
+
+
+def search_config(cfg: dict, prefs) -> dict:
+    """config/search.yaml adjusted to the user's preferences: their terms and countries when set,
+    and sector searches only for the sectors they love."""
+    cfg = dict(cfg)
+    if prefs.search.terms:
+        cfg["terms"] = list(prefs.search.terms)
+    if prefs.search.countries:
+        cfg["locations"] = [search_location(iso) for iso in prefs.search.countries]
+    sec = cfg.get("sectors")
+    if isinstance(sec, dict):
+        cfg["sectors"] = {k: v for k, v in sec.items()
+                          if k in ("per_run", "locations") or k in prefs.sectors.love}
+    return cfg
+
+
 def build_sector_queries(cfg: dict) -> list[Query]:
     """The `sectors:` block: searches for the industries the user loves, interleaved by sector."""
     sec = cfg.get("sectors") or {}
-    per_sector = [[(term, sector) for term in sec.get(sector, [])] for sector in SECTORS]
+    sectors = [k for k, v in sec.items() if k not in ("per_run", "locations") and isinstance(v, list)]
+    per_sector = [[(term, sector) for term in sec.get(sector, [])] for sector in sectors]
     interleaved = [pair for group in zip(*per_sector) for pair in group]
     longest = max((len(g) for g in per_sector), default=0)
     shortest = min((len(g) for g in per_sector), default=0)

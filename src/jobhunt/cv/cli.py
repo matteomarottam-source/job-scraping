@@ -4,6 +4,7 @@
     uv run jobhunt-cv check cv/master/profiles/ai_eng.yaml
     uv run jobhunt-cv letter output/candidature/42_x/letter.yaml --job output/candidature/42_x/job.md
     uv run jobhunt-cv ground answers.md outreach.md --job job.md
+    uv run jobhunt-cv extract cv.pdf --out cv.txt     # plain text of an uploaded CV
 """
 
 from __future__ import annotations
@@ -16,15 +17,15 @@ from pathlib import Path
 
 import yaml
 
+from .. import paths
 from .ground import check_text
 from .master import load_master
 from .render import compile_pdf, render_letter, render_tex
 from .select import SpecError, _Builder, build_cv
 
-ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_MASTER = ROOT / "cv" / "master" / "master_profile.yaml"
-DEFAULT_TEMPLATE = ROOT / "cv" / "templates" / "resume_a4.tex.j2"
-LETTER_TEMPLATE = ROOT / "cv" / "templates" / "cover_letter_a4.tex.j2"
+DEFAULT_MASTER = paths.master_path()
+DEFAULT_TEMPLATE = paths.APP / "cv" / "templates" / "resume_a4.tex.j2"
+LETTER_TEMPLATE = paths.APP / "cv" / "templates" / "cover_letter_a4.tex.j2"
 LETTER_MAX_WORDS = 400
 
 
@@ -58,7 +59,7 @@ def cmd_cv(args) -> int:
     if args.command == "check":
         print("Spec OK: every bullet, number and skill is grounded in the master profile.")
         return 0
-    out_dir = args.out or ROOT / "output" / args.spec.stem
+    out_dir = args.out or paths.output_dir() / args.spec.stem
     out_dir.mkdir(parents=True, exist_ok=True)
     tex_path = out_dir / f"{_slug(model.header_name)}_CV.tex"
     tex_path.write_text(render_tex(model, args.template), encoding="utf-8")
@@ -112,6 +113,34 @@ def cmd_ground(args) -> int:
     return 2 if bad else 0
 
 
+def cmd_extract(args) -> int:
+    """Plain text of a CV (PDF, .tex, .txt, .md), so any agent CLI can read it."""
+    suffix = args.file.suffix.lower()
+    if suffix == ".pdf":
+        from pypdf import PdfReader
+        try:
+            text = "\n\n".join(page.extract_text() or "" for page in PdfReader(args.file).pages)
+        except Exception as exc:  # a broken or encrypted PDF
+            print(f"Non riesco a leggere il PDF: {exc}", file=sys.stderr)
+            return 1
+    elif suffix in (".tex", ".txt", ".md"):
+        text = args.file.read_text(encoding="utf-8", errors="replace")
+    else:
+        print("Formato non supportato: usa PDF, .tex, .txt o .md", file=sys.stderr)
+        return 2
+    text = re.sub(r"[ \t]+\n", "\n", text).strip() + "\n"
+    if len(text.split()) < 30:
+        print("Il file non contiene testo leggibile (è una scansione?): esporta il CV come PDF di testo",
+              file=sys.stderr)
+        return 3
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+        print(f"Testo: {args.out} ({len(text.split())} parole)")
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="jobhunt-cv", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -140,6 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     gr.add_argument("files", type=Path, nargs="+")
     gr.add_argument("--job", type=Path, help="job.md: its numbers count as grounded")
     gr.set_defaults(func=cmd_ground)
+
+    ex = sub.add_parser("extract", help="plain text of an uploaded CV")
+    ex.add_argument("file", type=Path)
+    ex.add_argument("--out", type=Path)
+    ex.set_defaults(func=cmd_extract)
 
     args = parser.parse_args(argv)
     return args.func(args)

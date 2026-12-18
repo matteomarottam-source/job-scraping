@@ -10,12 +10,25 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import {
   PIPELINE, STATUSES,
-  type JobDetail, type JobSummary, type Overview, type PackageFiles, type SectorCount, type Status, type TailorQueue,
+  type AgentInfo, type JobDetail, type JobSummary, type Overview, type PackageFiles, type Prefs, type ProfileState,
+  type SectorCount, type SettingsData, type Status, type TailorQueue,
 } from '../shared/types.ts'
+import { AGENTS, type AgentId, makeCommands, onPath, spawnPortable } from './agents.ts'
+import { Home } from './home.ts'
 import { splitSections } from './sections.ts'
 import { TaskRunner, publicTask } from './tasks.ts'
 
-const PASSION_SECTORS = ['sports', 'music', 'film']
+const DEFAULT_PASSIONS = ['sports', 'music', 'film']
+const CV_TYPES = /\.(pdf|tex|txt|md)$/i
+const MAX_CV_BYTES = 10 * 1024 * 1024
+
+/** What `jobhunt-jobs prefs` prints: the preferences with defaults, and the choices for the page. */
+export interface PrefsDump {
+  prefs: Prefs
+  saved_by_user: boolean
+  tracks: Record<string, string>
+  languages: Record<string, string>
+}
 
 export const WEEKLY_TARGET: [number, number] = [15, 20]
 const PDF_SUFFIX = { cv: '_CV.pdf', letter: '_Cover_Letter.pdf' } as const
@@ -38,11 +51,16 @@ CREATE INDEX IF NOT EXISTS events_status ON events(status, at);
 `
 
 export interface AppOptions {
-  root: string                // repository root (data/, output/)
+  root: string                // the project: commands run here
+  home?: string               // the user's data folder (default: root)
   dbPath?: string
   appsDir?: string
   runner?: TaskRunner
-  claudeAvailable?: () => boolean
+  agentAvailable?: (id: AgentId) => boolean
+  /** Reads the preferences through the Python CLI (it fills in the defaults). */
+  loadPrefs?: () => Promise<PrefsDump>
+  /** Turns an uploaded CV into HOME/onboarding/cv.txt. */
+  extractCv?: (file: string, out: string) => Promise<void>
   /** Saves a pasted description through the Python CLI (it rescores the posting). */
   describe?: (id: number, text: string) => Promise<void>
   openFolder?: (dir: string) => void
@@ -63,13 +81,33 @@ const json = <T>(v: unknown, fallback: T): T => {
 const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
 
 export function createApp(opts: AppOptions) {
-  const dbPath = opts.dbPath ?? path.join(opts.root, 'data', 'jobs.db')
-  const appsDir = opts.appsDir ?? path.join(opts.root, 'output', 'candidature')
-  const runner = opts.runner ?? new TaskRunner(opts.root)
-  const claudeAvailable = opts.claudeAvailable ?? (() => onPath('claude'))
-  const describe = opts.describe ?? ((id, text) => runDescribe(opts.root, dbPath, id, text))
-  const openFolder = opts.openFolder ??
-    ((dir) => spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [dir], { detached: true, stdio: 'ignore' }).unref())
+  const home = new Home(opts.home ?? opts.root)
+  const dbPath = opts.dbPath ?? home.file('data', 'jobs.db')
+  const appsDir = opts.appsDir ?? home.file('output', 'candidature')
+  const runner = opts.runner ??
+    new TaskRunner(opts.root, makeCommands({ app: opts.root, home: home.dir, db: dbPath, agent: () => home.agent() }), { home: home.dir })
+  const agentAvailable = opts.agentAvailable ?? ((id: AgentId) => onPath(AGENTS[id].bin))
+  const uv = (args: string[], input?: string) => runUv(opts.root, home.dir, args, input)
+  const describe = opts.describe ?? (async (id, text) => void (await uv(['run', 'jobhunt-jobs', '--db', dbPath, 'describe', String(id)], text)))
+  const loadPrefs = opts.loadPrefs ?? (async () => JSON.parse(await uv(['run', 'jobhunt-jobs', 'prefs'])) as PrefsDump)
+  const extractCv = opts.extractCv ?? (async (file, out) => void (await uv(['run', 'jobhunt-cv', 'extract', file, '--out', out])))
+  const openFolder = opts.openFolder ?? ((dir) => {
+    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open'
+    spawn(opener, [dir], { detached: true, stdio: 'ignore' }).unref()
+  })
+
+  const agentInfo = (id: AgentId): AgentInfo => ({ id, ...AGENTS[id], installed: agentAvailable(id) })
+  const agent = () => agentInfo(home.agent())
+  const notReady = (): string | null => {
+    const a = agent()
+    if (!a.installed) return `${a.label} non trovato: installa la CLI '${AGENTS[a.id].bin}' oppure scegli un altro agente in Impostazioni`
+    if (!home.hasMaster()) return 'Prima crea il tuo profilo: carica il CV in Impostazioni'
+    return null
+  }
+  const passions = () => {
+    const love = (home.readSettings().sectors as { love?: unknown } | undefined)?.love
+    return Array.isArray(love) ? love.filter((x): x is string => typeof x === 'string') : DEFAULT_PASSIONS
+  }
 
   fs.mkdirSync(path.dirname(dbPath), { recursive: true })
   const db = new DatabaseSync(dbPath)
@@ -141,7 +179,7 @@ export function createApp(opts: AppOptions) {
     return !!r && r.status === 'shortlisted' && !!r.description
   }
   const pump = () => {
-    if (runner.running('tailor') || !claudeAvailable()) return
+    if (runner.running('tailor') || notReady()) return
     while (queue.length) {
       const id = queue.shift()!
       if (waiting(id)) {
@@ -165,6 +203,12 @@ export function createApp(opts: AppOptions) {
   runner.onFinish = (t) => {
     prev?.(t)
     if (t.kind === 'tailor') pump()
+    // the interview proposed preferences: they apply until the user saves their own
+    if (t.kind === 'onboard' && t.status === 'done' && home.applyProposedPrefs()) rescore()
+    if (t.kind === 'onboard' && t.status === 'done') pump() // the profile may have just been created
+  }
+  const rescore = () => {
+    if (!runner.running('rescore') && !runner.running('collect')) runner.startRescore()
   }
   /** Offers in "Da preparare" that could be prepared automatically: posting text, no package, not queued. */
   const unprepared = () =>
@@ -215,7 +259,7 @@ export function createApp(opts: AppOptions) {
     const top = all(`${SELECT_JOBS} WHERE keep=1 AND active=1 AND status='new' ORDER BY score DESC, posted_at DESC LIMIT 5`)
     const body: Overview = {
       byStatus, appliedWeek, weeklyTarget: WEEKLY_TARGET, newTop,
-      lastRun: (last as Overview['lastRun']) ?? null, claude: claudeAvailable(), top: top.map(summary),
+      lastRun: (last as Overview['lastRun']) ?? null, agent: agent(), profileReady: home.hasMaster(), passions: passions(), top: top.map(summary),
     }
     return c.json(body)
   })
@@ -244,8 +288,8 @@ export function createApp(opts: AppOptions) {
       }
     }
     if (q.sector) {
-      // "passioni" = the three industries the user loves; otherwise one industry
-      const sectors = q.sector === 'passioni' ? PASSION_SECTORS : [q.sector]
+      // "passioni" = the industries the user loves; otherwise one industry
+      const sectors = q.sector === 'passioni' ? passions() : [q.sector]
       where.push(`COALESCE(NULLIF(sector, ''), 'other') IN (${sectors.map(() => '?').join(',')})`)
       params.push(...sectors)
     }
@@ -356,8 +400,9 @@ export function createApp(opts: AppOptions) {
     if (!r.description) {
       throw new HTTPException(400, { message: "Manca il testo dell'annuncio: incollalo prima di preparare il pacchetto" })
     }
-    if (!claudeAvailable()) throw new HTTPException(400, { message: "Claude Code non trovato: installa la CLI 'claude'" })
-    if (runner.running('tailor', id)) throw new HTTPException(409, { message: 'Claude sta già preparando questo pacchetto' })
+    const problem = notReady()
+    if (problem) throw new HTTPException(400, { message: problem })
+    if (runner.running('tailor', id)) throw new HTTPException(409, { message: `${agent().short} sta già preparando questo pacchetto` })
     if (!queue.includes(id)) queue.push(id) // asked by hand: prepare it even if a package already exists
     pump()
     return c.json(queueState())
@@ -365,7 +410,8 @@ export function createApp(opts: AppOptions) {
 
   // Puts every offer of "Da preparare" that has no package yet in the queue.
   app.post('/api/tailor/all', (c) => {
-    if (!claudeAvailable()) throw new HTTPException(400, { message: "Claude Code non trovato: installa la CLI 'claude'" })
+    const problem = notReady()
+    if (problem) throw new HTTPException(400, { message: problem })
     enqueue(unprepared())
     return c.json(queueState())
   })
@@ -375,6 +421,87 @@ export function createApp(opts: AppOptions) {
   app.post('/api/collect', (c) => {
     if (runner.running('collect')) throw new HTTPException(409, { message: 'Una raccolta è già in corso' })
     return c.json(publicTask(runner.startCollect()))
+  })
+
+  // ------------------------------------------------------------------ settings and profile
+  const settingsData = async (): Promise<SettingsData> => {
+    const dump = await loadPrefs()
+    return {
+      prefs: dump.prefs, savedByUser: dump.saved_by_user, tracks: dump.tracks, languages: dump.languages,
+      agents: (Object.keys(AGENTS) as AgentId[]).map(agentInfo), home: home.dir,
+    }
+  }
+
+  app.get('/api/settings', async (c) => c.json(await settingsData()))
+
+  app.put('/api/settings', async (c) => {
+    const body = await c.req.json<{ prefs?: Partial<Prefs> }>().catch(() => ({}) as { prefs?: undefined })
+    const prefs = body.prefs
+    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new HTTPException(400, { message: 'Preferenze non valide' })
+    if (prefs.agent !== undefined && !(prefs.agent in AGENTS)) throw new HTTPException(400, { message: 'Agente sconosciuto' })
+    if (prefs.roles !== undefined && (!Array.isArray(prefs.roles) || !prefs.roles.length)) {
+      throw new HTTPException(400, { message: 'Scegli almeno un ruolo' })
+    }
+    home.writeSettings({ ...home.readSettings(), ...prefs, saved_by_user: true })
+    rescore() // the scores depend on what the user is looking for
+    pump()    // a newly chosen agent may be able to start the queue
+    return c.json(await settingsData())
+  })
+
+  const profileState = (): ProfileState => {
+    const last = [...runner.tasks.values()].filter((t) => t.kind === 'onboard').sort((a, b) => b.started - a.started)[0]
+    return {
+      hasMaster: home.hasMaster(), cvFile: home.cvFile(), questions: home.questions(), answered: home.answeredCount(),
+      running: last?.status === 'running', lastFailed: last?.status === 'failed',
+    }
+  }
+  const startOnboard = () => {
+    if (runner.running('onboard')) return
+    const a = agent()
+    if (!a.installed) throw new HTTPException(400, { message: `${a.label} non trovato: installalo o scegli un altro agente qui sotto` })
+    if (!fs.existsSync(home.file('onboarding', 'cv.txt'))) throw new HTTPException(400, { message: 'Carica prima il tuo CV' })
+    runner.startOnboard()
+  }
+
+  app.get('/api/profile', (c) => c.json(profileState()))
+
+  // The CV: saved in HOME/cv/originali, turned into text, then the agent builds the profile from it.
+  app.post('/api/profile/cv', async (c) => {
+    const body = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>)
+    const file = body.file
+    if (!(file instanceof File)) throw new HTTPException(400, { message: 'Nessun file ricevuto' })
+    if (!CV_TYPES.test(file.name)) throw new HTTPException(400, { message: 'Carica il CV in PDF (oppure .tex, .txt, .md)' })
+    if (file.size > MAX_CV_BYTES) throw new HTTPException(400, { message: 'File troppo grande (massimo 10 MB)' })
+    const ext = path.extname(file.name).toLowerCase()
+    const dir = home.file('cv', 'originali')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.mkdirSync(home.file('onboarding'), { recursive: true })
+    const saved = path.join(dir, `cv_${new Date().toISOString().slice(0, 10)}${ext}`)
+    fs.writeFileSync(saved, Buffer.from(await file.arrayBuffer()))
+    try {
+      await extractCv(saved, home.file('onboarding', 'cv.txt'))
+    } catch (e) {
+      throw new HTTPException(400, { message: e instanceof HTTPException ? e.message : 'Non riesco a leggere il CV' })
+    }
+    startOnboard()
+    return c.json(profileState())
+  })
+
+  app.post('/api/profile/answers', async (c) => {
+    const body = await c.req.json<{ answers?: Record<string, string> }>().catch(() => ({}) as { answers?: undefined })
+    const questions = home.questions()
+    const answers = questions
+      .map((q) => ({ question: q.question, answer: String(body.answers?.[q.id] ?? '').slice(0, 4000) }))
+      .filter((a) => a.answer.trim())
+    if (!answers.length) throw new HTTPException(400, { message: 'Rispondi ad almeno una domanda' })
+    home.saveAnswers(answers)
+    startOnboard()
+    return c.json(profileState())
+  })
+
+  app.post('/api/profile/onboard', (c) => {
+    startOnboard()
+    return c.json(profileState())
   })
 
   app.get('/api/tasks', (c) => c.json(runner.list()))
@@ -388,25 +515,19 @@ export function createApp(opts: AppOptions) {
   return { app, db, runner, pipeline: PIPELINE }
 }
 
-function onPath(bin: string): boolean {
-  return (process.env.PATH ?? '').split(path.delimiter).some((d) => {
-    try {
-      fs.accessSync(path.join(d, bin), fs.constants.X_OK)
-      return true
-    } catch {
-      return false
-    }
-  })
-}
-
-function runDescribe(root: string, dbPath: string, id: number, text: string): Promise<void> {
+/** Runs `uv ...` in the project with the user's data folder; resolves with stdout, rejects with the last error line. */
+function runUv(root: string, home: string, args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn('uv', ['run', 'jobhunt-jobs', '--db', dbPath, 'describe', String(id)], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnPortable('uv', args, {
+      cwd: root, env: { ...process.env, JOBHUNT_HOME: home }, stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    let out = ''
     let err = ''
-    child.stderr.on('data', (d) => (err += d))
+    child.stdout!.on('data', (d) => (out += d))
+    child.stderr!.on('data', (d) => (err += d))
     child.on('error', () => reject(new HTTPException(500, { message: "Impossibile avviare 'uv'" })))
     child.on('close', (code) =>
-      code === 0 ? resolve() : reject(new HTTPException(400, { message: err.trim().split('\n').at(-1) || 'Salvataggio non riuscito' })))
-    child.stdin.end(text)
+      code === 0 ? resolve(out) : reject(new HTTPException(400, { message: err.trim().split('\n').at(-1) || 'Operazione non riuscita' })))
+    child.stdin!.end(input ?? '')
   })
 }

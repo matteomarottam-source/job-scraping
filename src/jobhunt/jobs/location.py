@@ -1,16 +1,19 @@
 """Location strings -> ISO countries -> priority tier.
 
-Tiers (from the search plan):
+Tiers come from the user's preferences (prefs.Countries); by default:
   A  = EU + Switzerland + Norway/Iceland (priority, no visa)
   B  = United Kingdom (visa needed)
   C  = rest of the world (visa needed)
-  IT = Italy (the goal is to go abroad)
+  IT = the user's own country, Italy (the goal is to go abroad)
   ?  = could not tell
 """
 
 from __future__ import annotations
 
 import re
+
+from ..prefs import Prefs
+from ..prefs import load as load_prefs
 
 COUNTRIES: dict[str, tuple[str, ...]] = {
     "AT": ("austria", "österreich"), "BE": ("belgium", "belgique", "belgië"), "BG": ("bulgaria",),
@@ -64,8 +67,6 @@ CITIES: dict[str, str] = {
 US_STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH "
                 "NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
 
-TIER_A = {"AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "LV", "LT",
-          "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "CH", "NO", "IS", "LI"}
 _TIER_ORDER = {"A": 0, "B": 1, "C": 2, "IT": 3, "?": 4}
 
 _NAME_TO_ISO = {name: iso for iso, names in COUNTRIES.items() for name in names}
@@ -99,18 +100,20 @@ def detect_countries(locations: list[str], hints: list[str] | None = None) -> li
     return found
 
 
-def tier_of(iso: str) -> str:
-    if iso == "IT":
-        return "IT"
-    if iso in TIER_A:
+def tier_of(iso: str, prefs: Prefs | None = None) -> str:
+    """A = where the user wants to go, IT = their own country, B = fine with a visa, C = the rest."""
+    c = (prefs or load_prefs()).countries
+    if iso and iso in c.first:
         return "A"
-    if iso == "GB":
+    if iso and iso == c.home:
+        return "IT"
+    if iso and iso in c.also:
         return "B"
     return "C" if iso else "?"
 
 
-def best_tier(countries: list[str], locations: list[str] | None = None) -> str:
-    tiers = [tier_of(c) for c in countries]
+def best_tier(countries: list[str], locations: list[str] | None = None, prefs: Prefs | None = None) -> str:
+    tiers = [tier_of(c, prefs) for c in countries]
     if not tiers and locations and any(_EUROPE_RE.search(l) for l in locations):
         tiers = ["A"]  # "Remote - Europe", "EMEA"
     return min(tiers, key=_TIER_ORDER.__getitem__) if tiers else "?"

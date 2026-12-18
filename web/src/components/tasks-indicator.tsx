@@ -1,4 +1,4 @@
-// Shows what is running in the background (collection, Claude preparing a package) and its live log.
+// Shows what is running in the background (collection, the agent preparing a package or the profile) and its live log.
 
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, CircleX, Loader2 } from 'lucide-react'
@@ -83,7 +83,8 @@ function useFinishedToasts(tasks: PublicTask[]) {
       if (before === 'running' && t.status !== 'running') {
         qc.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'task' })
         if (t.status === 'done') {
-          toast.success(t.kind === 'tailor' ? 'Pacchetto pronto' : 'Raccolta completata', { description: t.label })
+          const done = { tailor: 'Pacchetto pronto', onboard: 'Profilo aggiornato', rescore: 'Punteggi ricalcolati', collect: 'Raccolta completata' }
+          toast.success(done[t.kind] ?? 'Completato', { description: t.label })
         } else {
           toast.error(`${t.label}: non riuscito`, { description: t.last })
         }

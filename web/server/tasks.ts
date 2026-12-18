@@ -1,11 +1,13 @@
-// Background jobs started from the app: a collection run (Python) or /tailor (Claude Code).
-// One child process each; output is kept in memory and in data/tasks/<id>.log so the page can follow it.
+// Background jobs started from the app: a collection or rescore run (Python), or an agent CLI preparing
+// a package (/tailor) or the profile (/onboard). One child process each; output is kept in memory and
+// in HOME/data/tasks/<id>.log so the page can follow it.
 
-import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { type Command, type Commands, makeCommands, spawnPortable } from './agents.ts'
 
-export type TaskKind = 'collect' | 'tailor'
+export type { Command } from './agents.ts'
+export type TaskKind = 'collect' | 'tailor' | 'onboard' | 'rescore'
 export type TaskStatus = 'running' | 'done' | 'failed'
 
 export interface Task {
@@ -24,43 +26,23 @@ export interface PublicTask extends Omit<Task, 'lines'> {
   log?: string[]
 }
 
-// What the agent may do when /tailor runs unattended: only the project's own commands and files.
-export const TAILOR_TOOLS = [
-  'Read', 'Write', 'Edit', 'Glob', 'Grep',
-  'Bash(uv run jobhunt-jobs:*)', 'Bash(uv run jobhunt-cv:*)', 'Bash(ls:*)',
-]
-
-export const tailorPrompt = (id: number) =>
-  `/tailor ${id}\n\n` +
-  'Sei avviato dalla dashboard, in modalità non interattiva: non puoi fare domande. ' +
-  "Se manca la descrizione dell'annuncio fermati e scrivilo. Se trovi un segnale bloccante, prepara " +
-  'comunque il pacchetto e mettilo in cima a report.md.'
-
-export interface Command {
-  cmd: string
-  args: string[]
-  json: boolean // stdout is claude's stream-json
-}
-
 export class TaskRunner {
   tasks = new Map<string, Task>()
   /** Called once a task has ended (done, failed or cancelled). */
   onFinish?: (task: Task) => void
   private n = 0
-  private children = new Map<string, ReturnType<typeof spawn>>()
+  private children = new Map<string, ReturnType<typeof spawnPortable>>()
 
+  private home: string
+
+  /** root: the project (commands run there); home: the user's data folder (logs go there). */
   constructor(
     private root: string,
-    private commands = {
-      collect: (): Command => ({ cmd: 'uv', args: ['run', 'jobhunt-jobs', 'collect'], json: false }),
-      tailor: (id: number): Command => ({
-        cmd: 'claude',
-        args: ['-p', tailorPrompt(id), '--output-format', 'stream-json', '--verbose',
-          '--permission-mode', 'acceptEdits', '--allowedTools', ...TAILOR_TOOLS],
-        json: true,
-      }),
-    },
-  ) {}
+    private commands: Commands = makeCommands({ app: root, home: root, db: path.join(root, 'data', 'jobs.db'), agent: () => 'claude' }),
+    opts: { home?: string } = {},
+  ) {
+    this.home = opts.home ?? root
+  }
 
   running(kind?: TaskKind, jobId?: number): Task | undefined {
     for (const t of this.tasks.values()) {
@@ -74,6 +56,16 @@ export class TaskRunner {
 
   startTailor(jobId: number): Task {
     return this.start('tailor', `Pacchetto per #${jobId}`, jobId, this.commands.tailor(jobId))
+  }
+
+  startOnboard(): Task {
+    if (!this.commands.onboard) throw new Error('onboard non configurato')
+    return this.start('onboard', 'Profilo dal CV', null, this.commands.onboard())
+  }
+
+  startRescore(): Task {
+    if (!this.commands.rescore) throw new Error('rescore non configurato')
+    return this.start('rescore', 'Ricalcolo punteggi', null, this.commands.rescore())
   }
 
   /** Stops the running task for a job (e.g. the user took it back out of Candidature). */
@@ -98,9 +90,10 @@ export class TaskRunner {
     }
     this.tasks.set(task.id, task)
 
-    const logDir = path.join(this.root, 'data', 'tasks')
+    const logDir = path.join(this.home, 'data', 'tasks')
     fs.mkdirSync(logDir, { recursive: true })
     const log = fs.createWriteStream(path.join(logDir, `${task.id}.log`))
+    log.on('error', () => {}) // the log is a convenience: never let it crash the app
     const emit = (line: string) => {
       line = line.trimEnd()
       if (!line) return
@@ -116,7 +109,9 @@ export class TaskRunner {
       this.onFinish?.(task)
     }
 
-    const child = spawn(c.cmd, c.args, { cwd: this.root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawnPortable(c.cmd, c.args, {
+      cwd: this.root, env: { ...process.env, JOBHUNT_HOME: this.home }, stdio: ['ignore', 'pipe', 'pipe'],
+    })
     this.children.set(task.id, child)
     let buf = ''
     const onData = (chunk: Buffer) => {
@@ -128,8 +123,8 @@ export class TaskRunner {
         for (const line of c.json ? describeEvent(raw) : [raw]) emit(line)
       }
     }
-    child.stdout.on('data', onData)
-    child.stderr.on('data', onData)
+    child.stdout!.on('data', onData)
+    child.stderr!.on('data', onData)
     child.on('error', (err: NodeJS.ErrnoException) => {
       emit(err.code === 'ENOENT' ? `Comando non trovato: ${c.cmd}` : String(err))
       finish('failed')

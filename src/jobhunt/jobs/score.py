@@ -2,6 +2,7 @@
 
 Score 0-100 = level + role track + location + small bonuses - penalties.
 Every point comes with a human-readable reason, and every risk becomes a flag.
+What counts as a good match (roles, countries, languages, sectors, dates) comes from prefs.Prefs.
 """
 
 from __future__ import annotations
@@ -10,9 +11,11 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
+from ..prefs import RANK_POINTS, Prefs
+from ..prefs import load as load_prefs
 from .location import best_tier, detect_countries, is_remote_text
 from .models import Job
-from .sectors import sector_of
+from .sectors import SECTORS, sector_of
 
 I = re.I
 
@@ -44,6 +47,25 @@ PRODUCT_TITLE = re.compile(
     r"strategy|innovation|technical program|deployment strategist|implementation|ai transformation)\b", I)
 SWE_TITLE = re.compile(r"\b(software|engineer(ing)?|developer|backend|back-end|full[- ]?stack|python)\b", I)
 
+# Tracks that only count when the user asks for them (Settings): checked besides the one above.
+EXTRA_TITLES = {
+    "consulting": re.compile(
+        r"\b(consult\w*|advisory|strategy|strategic|business analyst|transformation|management trainee|"
+        r"berater\w*|beratung|conseil|consultor\w*|consulenza|consulente)\b", I),
+    "engineering": re.compile(
+        r"\b((mechanical|industrial|process|manufacturing|production|quality|aerospace|automotive|structural|"
+        r"design|r&d|electrical|electronics?|civil|chemical|systems?|test|validation|reliability|hardware|"
+        r"energy|materials|mechatronics?|robotics|propulsion|thermal|simulation|cae|cad)\s+(engineer\w*|"
+        r"engineering|intern\w*)|engineering (intern\w*|trainee|graduate|program\w*)|ingegner\w*|"
+        r"ingenieur\w*|ing[ée]nieur\w*|r&d)\b", I),
+    "operations": re.compile(
+        r"\b(operations?|supply chain|logistics?|procurement|purchasing|sourcing|lean|planning|planner|"
+        r"project management|project manager|pmo|operational excellence)\b", I),
+    "finance": re.compile(
+        r"\b(finance|financial|investment|banking|controlling|controller|audit\w*|m&a|private equity|"
+        r"corporate finance|treasury|risk|valuation|equity research)\b", I),
+}
+
 # ---- description patterns ---------------------------------------------------
 ENROLLED_DESC = re.compile(
     r"(currently enrolled|must be (currently )?enrolled|enrolled (as an? |in an? )?(student|university|degree)|"
@@ -58,22 +80,20 @@ LANG_DESC = re.compile(
     r"(fluen\w*|native|business[- ]level|proficien\w*|excellent|very good|strong|written and spoken|"
     r"verhandlungssicher|fließend|flie[sß]end|c1|c2)[ \t]+(?:[\w-]+[ \t]+){0,4}?"
     r"(german|deutsch|french|fran[cç]ais|dutch|swedish|danish|norwegian|finnish|polish|czech|japanese|"
-    r"mandarin|chinese|korean|hebrew|arabic|greek|hungarian|romanian)\b"
+    r"mandarin|chinese|korean|hebrew|arabic|greek|hungarian|romanian|spanish|portuguese|italian)\b"
     r"(?![^.\n;]{0,30}\b(plus|nice to have|advantage|advantageous|bonus|benefit|preferred|desirable)\b)", I)
 LANG_DESC_REVERSE = re.compile(
-    r"\b(german|french|dutch|swedish|danish|norwegian|finnish|polish|japanese|mandarin)\b"
+    r"\b(german|french|dutch|swedish|danish|norwegian|finnish|polish|japanese|mandarin|spanish|portuguese|italian)\b"
     r"(?:\s+\w+){0,3}\s+(is (required|mandatory|a must)|required|mandatory)", I)
-OWN_LANG = re.compile(r"\b(fluent|native|proficien\w*|business[- ]level)\W+(?:\w+\W+){0,3}?(portuguese|spanish|italian)\b", I)
+OWN_LANG = re.compile(
+    r"\b(fluent|native|proficien\w*|business[- ]level)\W+(?:\w+\W+){0,3}?"
+    r"(portuguese|spanish|italian|german|french|dutch|swedish|danish|norwegian|finnish|polish|czech|greek|"
+    r"romanian|hungarian)\b", I)
 NO_VISA = re.compile(
     r"((no|not|unable to|cannot|can['’]t|do not|don['’]t)\s+(offer|provide|sponsor)\w*\s+(\w+\s+){0,2}(visa|sponsorship)|"
     r"must (already )?have (the |full )?(right|authori[sz]ation|eligibility) to work|without (the need for )?(visa )?sponsorship)", I)
 UNPAID = re.compile(r"\bunpaid\b|\bnon[- ]paid\b|\bnot paid\b", I)
-YEAR_2027 = re.compile(r"\b(spring|march|april|may|february|early|start(ing)? in)\s+2027\b|\b2027\b", I)
-SUMMER_2027 = re.compile(r"\bsummer\s+(internship\s+)?2027\b", I)
 DURATION = re.compile(r"\b(\d{1,2})\s*(?:-|–|to)?\s*\d{0,2}\s*(months?|monate[n]?|mois|meses|mesi)\b", I)
-SKILL_TERMS = ["python", "llm", "large language model", "pytorch", "scikit-learn", "sklearn", "sql", "rag",
-               "retrieval", "langchain", "llamaindex", "claude", "openai", "agents", "evaluation", "prompt",
-               "embeddings", "fine-tun", "transformers", "hugging face", "xgboost", "statistics", "pandas"]
 
 _STOPWORDS = {
     "en": "the and to of you we with for our is will are your",
@@ -90,7 +110,12 @@ _LANG_IT = {"german": "tedesco", "deutsch": "tedesco", "french": "francese", "fr
             "norwegian": "norvegese", "finnish": "finlandese", "polish": "polacco", "czech": "ceco",
             "japanese": "giapponese", "mandarin": "cinese", "chinese": "cinese", "korean": "coreano",
             "hebrew": "ebraico", "arabic": "arabo", "greek": "greco", "hungarian": "ungherese",
-            "romanian": "rumeno"}
+            "romanian": "rumeno", "spanish": "spagnolo", "portuguese": "portoghese", "italian": "italiano"}
+_LANG_ISO = {"german": "de", "deutsch": "de", "french": "fr", "français": "fr", "francais": "fr", "dutch": "nl",
+             "swedish": "sv", "danish": "da", "norwegian": "no", "finnish": "fi", "polish": "pl", "czech": "cs",
+             "japanese": "ja", "mandarin": "zh", "chinese": "zh", "korean": "ko", "hebrew": "he", "arabic": "ar",
+             "greek": "el", "hungarian": "hu", "romanian": "ro", "spanish": "es", "portuguese": "pt",
+             "italian": "it"}
 _LANG_NAMES = {"de": "tedesco", "fr": "francese", "nl": "olandese", "sv": "svedese",
                "es": "spagnolo", "pt": "portoghese"}
 
@@ -107,8 +132,8 @@ def posting_language(text: str) -> str:
     return "en" if counts["en"] else ""
 
 
-PASSION_SECTORS = {"sports": "sport", "music": "musica", "film": "cinema e video"}   # +10: what the user loves
-SIDE_PASSIONS = {"gaming": "videogiochi"}                                             # +5
+# Short names for the reasons ("+10 settore che ami (sport)"); other sectors use their label.
+SECTOR_SHORT = {"sports": "sport", "music": "musica", "film": "cinema e video", "gaming": "videogiochi"}
 
 
 MIN_KEEP = 30
@@ -120,7 +145,7 @@ class Assessment:
     score: int
     keep: bool
     level: str            # internship | graduate | unknown
-    track: str            # ai_eng | ai_product | data | product | swe | other
+    track: str            # one of prefs.TRACKS, or other
     tier: str             # A | B | C | IT | ?
     countries: list[str]
     reasons: list[str] = field(default_factory=list)
@@ -151,29 +176,49 @@ def track_of(title: str, description: str = "") -> str:
     return "other"
 
 
-def title_gate(title: str, level_hint: str = "") -> bool:
+def tracks_of(title: str, description: str = "") -> list[str]:
+    """Every track the title could belong to: the main one, then the extra ones it matches."""
+    found = [] if (t := track_of(title, description)) == "other" else [t]
+    return found + [k for k, rx in EXTRA_TITLES.items() if rx.search(title) and k not in found]
+
+
+def best_track(title: str, description: str = "", prefs: Prefs | None = None) -> tuple[str, int | None]:
+    """The candidate track the user ranks highest, with its rank (None: not one the user wants)."""
+    p = prefs or load_prefs()
+    ranked = [(p.rank(t), t) for t in tracks_of(title, description) if p.rank(t) is not None]
+    if not ranked:
+        return track_of(title, description), None
+    rank, track = min(ranked)
+    return track, rank
+
+
+def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None) -> bool:
     """Cheap check on the title alone: could this be one of ours?"""
     level = level_of(title, level_hint)
     if SENIOR.search(title) and level == "unknown":
         return False
-    track = track_of(title)
-    return track in ("ai_eng", "ai_product") or (level != "unknown" and track != "other")
+    _, rank = best_track(title, prefs=prefs)
+    return rank is not None and (rank < 2 or level != "unknown")
 
 
-def assess(job: Job, today: date | None = None) -> Assessment:
+def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
+    p = prefs or load_prefs()
     title, desc = job.title, job.description or ""
     countries = detect_countries(job.locations, job.countries)
-    tier = best_tier(countries, job.locations)
+    tier = best_tier(countries, job.locations, p)
     level = level_of(title, job.level_hint)
-    track = track_of(title, desc)
+    track, rank = best_track(title, desc, p)
     a = Assessment(0, False, level, track, tier, countries, sector=sector_of(job))
     score = 0
 
     if SENIOR.search(title) and level == "unknown":
         a.rejected = "ruolo senior"
         return a
-    if track == "other" or (track in ("swe", "data", "product") and level == "unknown"):
+    if rank is None or (rank >= 2 and level == "unknown"):
         a.rejected = "fuori target"
+        return a
+    if level != "unknown" and level not in p.levels:
+        a.rejected = "livello non cercato"
         return a
 
     # level: from title, structured hint, or description
@@ -184,12 +229,12 @@ def assess(job: Job, today: date | None = None) -> Assessment:
         score += 30; a.reasons.append("+30 tirocinio")
     elif level == "graduate":
         score += 28; a.reasons.append("+28 graduate/junior")
-    if ENROLLED_TITLE.search(title):
+    if ENROLLED_TITLE.search(title) and not p.enrolled:
         score -= 15
         a.flags.append("working student/tesi: part-time o tesi, non 6 mesi pieni")
         a.reasons.append("-15 working student/tesi")
 
-    points = {"ai_eng": 40, "ai_product": 30, "data": 22, "product": 18, "swe": 12}[track]
+    points = RANK_POINTS[min(rank, len(RANK_POINTS) - 1)]
     score += points
     a.reasons.append(f"+{points} ruolo {track}")
 
@@ -197,7 +242,7 @@ def assess(job: Job, today: date | None = None) -> Assessment:
     score += tier_points
     a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(countries)})" if countries else ""))
     if tier == "IT":
-        a.flags.append("Italia")
+        a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
     if tier in ("B", "C"):
         a.flags.append("serve visto?")
 
@@ -206,21 +251,22 @@ def assess(job: Job, today: date | None = None) -> Assessment:
         a.flags.append("remoto")
 
     low = desc.lower()
-    hits = [t for t in SKILL_TERMS if t in low]
+    hits = [t for t in p.skills if t in low]
     if hits:
         bonus = min(8, 2 * len(hits))
         score += bonus
         a.reasons.append(f"+{bonus} competenze tue nel testo ({', '.join(hits[:6])})")
 
-    if a.sector in PASSION_SECTORS:
-        score += 10; a.reasons.append(f"+10 settore che ami ({PASSION_SECTORS[a.sector]})")
-    elif a.sector in SIDE_PASSIONS:
-        score += 5; a.reasons.append(f"+5 settore che ti piace ({SIDE_PASSIONS[a.sector]})")
-    elif job.company_category == "ai_lab":
+    if a.sector in p.sectors.love:
+        score += 10; a.reasons.append(f"+10 settore che ami ({_sector_name(a.sector)})")
+    elif a.sector in p.sectors.like:
+        score += 5; a.reasons.append(f"+5 settore che ti piace ({_sector_name(a.sector)})")
+    elif job.company_category == "ai_lab" and {"ai_eng", "ai_product"} & set(p.roles[:2]):
         score += 5; a.reasons.append("+5 AI lab")
 
     # ---- penalties and flags from the description
-    if ENROLLED_DESC.search(desc) or re.search(r"pflichtpraktikum|mandatory internship|(?<!extra)(?<!extra-)curricular", title, I):
+    if not p.enrolled and (ENROLLED_DESC.search(desc)
+                           or re.search(r"pflichtpraktikum|mandatory internship|(?<!extra)(?<!extra-)curricular", title, I)):
         score -= 5
         a.flags.append("richiede iscrizione all'università")
         a.reasons.append("-5 solo per studenti iscritti (controlla la data di laurea)")
@@ -233,33 +279,39 @@ def assess(job: Job, today: date | None = None) -> Assessment:
             score -= 20; a.flags.append(f"{need}+ anni esperienza"); a.reasons.append(f"-20 chiede {need}+ anni")
         elif need == 2:
             score -= 5; a.flags.append("2 anni esperienza"); a.reasons.append("-5 chiede 2 anni")
-    langs = {m.group(2).lower() for m in LANG_DESC.finditer(desc)} | {m.group(1).lower() for m in LANG_DESC_REVERSE.finditer(desc)}
-    langs = {_LANG_IT.get(l, l) for l in langs}
+    spoken = set(p.languages)
+    found = {m.group(2).lower() for m in LANG_DESC.finditer(desc)} | {m.group(1).lower() for m in LANG_DESC_REVERSE.finditer(desc)}
+    langs = {_LANG_IT.get(l, l) for l in found if _LANG_ISO.get(l) not in spoken}
     written_in = posting_language(desc)
-    if written_in in ("de", "fr", "nl", "sv"):
+    if written_in and written_in != "en" and written_in not in spoken:
         langs.add(_LANG_NAMES[written_in])
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]}")
-    elif written_in in ("es", "pt"):
+    elif written_in and written_in != "en":
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]} (lo parli)")
     if langs:
         score -= 10; a.flags.append("lingua: " + ", ".join(sorted(langs))); a.reasons.append("-10 lingua che non parli")
-    if OWN_LANG.search(desc):
-        score += 3; a.flags.append("lingua tua richiesta (PT/ES/IT)"); a.reasons.append("+3 lingua che parli")
+    own = sorted({_LANG_ISO[m.group(2).lower()] for m in OWN_LANG.finditer(desc)
+                  if _LANG_ISO.get(m.group(2).lower()) in spoken - {"en"}})
+    if own:
+        score += 3; a.flags.append(f"lingua tua richiesta ({'/'.join(x.upper() for x in own)})")
+        a.reasons.append("+3 lingua che parli")
     if NO_VISA.search(desc):
         a.flags.append("nessuna sponsorship visto")
         if tier in ("B", "C"):
             score -= 10; a.reasons.append("-10 niente visto fuori UE")
     if UNPAID.search(desc):
         score -= 30; a.flags.append("non retribuito"); a.reasons.append("-30 non retribuito")
-    if SUMMER_2027.search(desc) or SUMMER_2027.search(title):
-        a.flags.append("estate 2027")
-    elif YEAR_2027.search(desc) or YEAR_2027.search(title):
-        score += 3; a.flags.append("cita il 2027"); a.reasons.append("+3 parla del 2027")
+    y = p.start_year
+    summer = re.compile(rf"\bsummer\s+(internship\s+)?{y}\b", I)
+    if summer.search(desc) or summer.search(title):
+        a.flags.append(f"estate {y}")
+    elif re.search(rf"\b{y}\b", desc) or re.search(rf"\b{y}\b", title):
+        score += 3; a.flags.append(f"cita il {y}"); a.reasons.append(f"+3 parla del {y}")
     months = {int(m.group(1)) for m in DURATION.finditer(desc) if 2 <= int(m.group(1)) <= 24}
     if months:
         a.flags.append("durata: " + "/".join(f"{m} mesi" for m in sorted(months)))
-        if 6 in months:
-            score += 3; a.reasons.append("+3 durata 6 mesi")
+        if p.duration_months in months:
+            score += 3; a.reasons.append(f"+3 durata {p.duration_months} mesi")
     if job.posted_at:
         try:
             age = ((today or TODAY()) - date.fromisoformat(job.posted_at[:10])).days
@@ -275,3 +327,7 @@ def assess(job: Job, today: date | None = None) -> Assessment:
     a.score = max(0, min(100, score))
     a.keep = a.score >= MIN_KEEP
     return a
+
+
+def _sector_name(key: str) -> str:
+    return SECTOR_SHORT.get(key) or SECTORS.get(key, key).lower()
