@@ -84,6 +84,7 @@ cv/templates/             LaTeX templates for the CV and the cover letter
 src/jobhunt/jobs/         collection, scoring, SQLite
 src/jobhunt/cv/           grounded CV builder, cover letter, grounding check
 src/jobhunt/app/          dashboard (FastAPI + vanilla JS)
+design-system/jobhunt/    dashboard design system (generated with UI UX Pro Max)
 .claude/skills/tailor/    the /tailor skill
 ```
 

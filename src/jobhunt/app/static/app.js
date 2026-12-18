@@ -12,6 +12,16 @@ const STATUS = {
 };
 const TRACK = { ai_eng: "AI / LLM Eng", ai_product: "AI Product", data: "Data / ML", product: "Product", swe: "Software", other: "Altro" };
 const LEVEL = { internship: "Tirocinio", graduate: "Graduate / Junior", unknown: "" };
+// Lucide icons (ISC licence), inline so the app works offline.
+const SVG = (paths, sw = 2) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const ICON = {
+  external: SVG('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>'),
+  back: SVG('<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>'),
+  folder: SVG('<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>'),
+  spark: SVG('<path d="M9.94 14.06 2 22"/><path d="m18 2 4 4-12 12-4-4Z"/><path d="M14 6l4 4"/>'),
+  check: SVG('<path d="M20 6 9 17l-5-5"/>', 2.5),
+  copy: SVG('<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>'),
+};
 const TIER = { A: "Europa", B: "Regno Unito", C: "Extra UE", IT: "Italia", "?": "Zona ?" };
 
 const state = {
@@ -39,8 +49,7 @@ function toast(msg, ms = 2600) {
 
 // ------------------------------------------------------------------ helpers
 function flag(cc) {
-  if (!cc || cc.length !== 2) return "";
-  return String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+  return cc && cc.length === 2 ? `<span class="cc" title="Paese">${esc(cc.toUpperCase())}</span>` : "";
 }
 function scoreClass(s) { return s >= 85 ? "s-top" : s >= 70 ? "s-good" : s >= 50 ? "s-mid" : "s-low"; }
 function ago(iso) {
@@ -69,6 +78,24 @@ async function refreshStats() {
   const [lo, hi] = s.weekly_target;
   const pct = Math.min(100, Math.round((s.applied_week / lo) * 100));
   $("#week").innerHTML = `<span>Inviate in 7 giorni</span><span class="bar"><i style="width:${pct}%"></i></span><b>${s.applied_week}</b><span>/ ${lo}–${hi}</span>`;
+  const kpis = [
+    ["Da vedere (70+)", s.new_top, { status: "new", min: 70 }],
+    ["Preferite", s.by_status.shortlisted, { status: "shortlisted", min: 0 }],
+    ["Pacchetti pronti", s.by_status.prepared, { status: "prepared", min: 0 }],
+    ["Inviate", s.by_status.applied, { status: "applied", min: 0 }],
+    ["Colloqui", s.by_status.interview + s.by_status.offer, { status: "interview", min: 0 }],
+  ];
+  const f = state.filters;
+  $("#kpis").innerHTML = kpis.map(([label, n, flt], i) => `
+    <button class="kpi" type="button" data-kpi="${i}" aria-pressed="${f.status === flt.status && (flt.status !== "new" || f.min >= 70)}">
+      <b>${n}</b><span>${label}</span></button>`).join("");
+  document.querySelectorAll("[data-kpi]").forEach((b) => (b.onclick = () => {
+    Object.assign(state.filters, kpis[Number(b.dataset.kpi)][2]);
+    syncFilterInputs();
+    location.hash = "#/offerte";
+    loadList();
+    refreshStats();
+  }));
   const last = s.last_run;
   $("#last-run").textContent = last
     ? `Ultima raccolta: ${new Date(last.started).toLocaleString("it-IT")} · ${last.new ?? 0} nuove su ${last.kept ?? 0} pertinenti`
@@ -150,7 +177,7 @@ function renderDetail() {
   ];
   const posted = j.posted_at ? `Pubblicata ${ago(j.posted_at)}` : "";
   $("#detail").innerHTML = `
-    <button class="btn ghost small mobile-back" type="button" id="back" style="margin-bottom:8px">← Lista</button>
+    <button class="btn ghost small mobile-back" type="button" id="back" style="margin-bottom:8px">${ICON.back} Lista</button>
     <div class="d-head">
       <h1>${esc(j.title)}</h1>
       <div class="d-sub">
@@ -162,13 +189,13 @@ function renderDetail() {
       </div>
     </div>
     <div class="d-actions">
-      ${j.url ? `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">Apri annuncio ↗</a>` : ""}
-      ${j.apply_url && j.apply_url !== j.url ? `<a class="btn" href="${esc(j.apply_url)}" target="_blank" rel="noopener noreferrer">Candidati ↗</a>` : ""}
+      ${j.url ? `<a class="btn" href="${esc(j.url)}" target="_blank" rel="noopener noreferrer">${ICON.external} Apri annuncio</a>` : ""}
+      ${j.apply_url && j.apply_url !== j.url ? `<a class="btn" href="${esc(j.apply_url)}" target="_blank" rel="noopener noreferrer">${ICON.external} Candidati</a>` : ""}
       <button class="btn primary" type="button" id="btn-tailor" ${j.has_description && state.meta.claude ? "" : "disabled"}
         title="${!j.has_description ? "Prima incolla la descrizione" : !state.meta.claude ? "Claude Code non trovato" : "Usa il tuo abbonamento Claude"}">
-        ${j.tailor_running ? "Preparazione in corso…" : hasPkg ? "Rigenera pacchetto" : "Prepara pacchetto con Claude"}
+        ${ICON.spark} ${j.tailor_running ? "Preparazione in corso…" : hasPkg ? "Rigenera pacchetto" : "Prepara pacchetto con Claude"}
       </button>
-      ${j.package.dir ? `<button class="btn ghost" type="button" id="btn-folder">Apri cartella</button>` : ""}
+      ${j.package.dir ? `<button class="btn ghost" type="button" id="btn-folder">${ICON.folder} Apri cartella</button>` : ""}
     </div>
     <div class="status-bar" role="group" aria-label="Stato">
       ${state.meta.statuses.map((s) => `<button type="button" data-status="${s}" aria-pressed="${j.status === s}">${STATUS[s]}</button>`).join("")}
@@ -224,7 +251,7 @@ async function renderTab() {
     });
   } else if (tab === "cv" || tab === "letter") {
     body.innerHTML = `<div class="btn-row" style="margin-bottom:8px">
-        <a class="btn small" href="/api/jobs/${j.id}/file/${tab}" target="_blank" rel="noopener">Apri il PDF in una nuova scheda ↗</a></div>
+        <a class="btn small" href="/api/jobs/${j.id}/file/${tab}" target="_blank" rel="noopener">${ICON.external} Apri il PDF in una nuova scheda</a></div>
       <iframe class="pdf" title="${tab === "cv" ? "CV" : "Lettera"}" src="/api/jobs/${j.id}/file/${tab}#view=FitH&navpanes=0"></iframe>`;
   } else if (tab === "note") {
     body.innerHTML = `
@@ -252,15 +279,15 @@ async function renderTab() {
         body.innerHTML = `<p class="small muted">Copia ogni blocco nel modulo o nel messaggio. Quello tra parentesi quadre va completato da te.</p>` +
           doc.sections.map((s, i) => `
           <div class="card answer">
-            <header><h4>${esc(s.title)}</h4><button class="btn small" type="button" data-copy="${i}">Copia</button></header>
+            <header><h4>${esc(s.title)}</h4><button class="btn small" type="button" data-copy="${i}">${ICON.copy} Copia</button></header>
             ${s.note ? `<p class="small muted" style="margin:0 0 6px">${esc(s.note)}</p>` : ""}
             <div class="body">${esc(s.text)}</div>
             <div class="meta">${s.text.length} caratteri · ${s.text.split(/\s+/).filter(Boolean).length} parole</div>
           </div>`).join("");
         $$("[data-copy]", body).forEach((b) => (b.onclick = async () => {
           await navigator.clipboard.writeText(doc.sections[Number(b.dataset.copy)].text);
-          b.textContent = "Copiato ✓";
-          setTimeout(() => (b.textContent = "Copia"), 1500);
+          b.innerHTML = `${ICON.check} Copiato`;
+          setTimeout(() => (b.innerHTML = `${ICON.copy} Copia`), 1500);
         }));
       }
     } catch (e) { body.innerHTML = `<p class="notice">${esc(e.message)}</p>`; }
@@ -365,7 +392,7 @@ async function renderBoard() {
       ${items.length ? `<ul>${items.map((j) => `
         <li class="bcard" data-id="${j.id}" tabindex="0">
           <div class="t">${esc(j.title)}</div>
-          <div class="s">${esc(j.company)} · ${flag(j.countries[0])} ${esc(j.countries.join(", "))}</div>
+          <div class="s">${esc(j.company)} · ${flag(j.countries[0])} ${esc(j.location)}</div>
           <footer><span class="score ${scoreClass(j.score)}" style="width:36px;height:24px;font-size:12px">${j.score}</span>
           ${j.has_package ? `<span class="tag good">pacchetto</span>` : ""}</footer>
         </li>`).join("")}</ul>` : `<p class="empty-col">${s === "shortlisted" ? "Segna le offerte che ti piacciono come “Preferita”." : "Vuoto."}</p>`}
