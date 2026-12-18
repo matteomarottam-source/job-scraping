@@ -53,7 +53,7 @@ export function SectorChips({ status, value, onChange }: { status: string; value
               </span>
             )}
             {c.key === 'passioni' && (
-              <span aria-hidden className="flex size-6 items-center justify-center rounded-full border border-ink bg-[#ffb3c7] text-ink">
+              <span aria-hidden className="flex size-6 items-center justify-center rounded-full border border-ink bg-[#ffc2d1] text-ink">
                 <Heart className="size-3.5" />
               </span>
             )}

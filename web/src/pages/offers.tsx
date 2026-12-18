@@ -231,7 +231,7 @@ function Filter({ label, value, onChange, options, all = 'Tutte' }: {
 }) {
   return (
     <Select value={value ?? ANY} onValueChange={onChange}>
-      <SelectTrigger size="sm" aria-label={label} data-active={!!value || undefined} className="data-[active]:bg-yellow">
+      <SelectTrigger size="sm" aria-label={label} data-active={!!value || undefined} className="data-[active]:bg-sky">
         <span className="text-muted-foreground">{label}:</span>
         <SelectValue />
       </SelectTrigger>

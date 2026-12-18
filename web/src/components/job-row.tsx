@@ -23,7 +23,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
       onMouseEnter={onFocus}
       className={cn(
         'group relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/70 sm:px-5',
-        'data-[selected]:bg-yellow/60',
+        'data-[selected]:bg-sky/40',
       )}
     >
       <ScoreBadge score={job.score} className="hidden sm:inline-flex" />

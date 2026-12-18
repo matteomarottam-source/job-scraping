@@ -99,7 +99,7 @@ export function HomePage() {
               >
                 <CardContent className="flex h-full flex-col p-5">
                   <div className="flex items-center gap-3">
-                    <span className="flex size-10 items-center justify-center rounded-xl bg-yellow text-ink brut-sm">
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-sky text-ink brut-sm">
                       <st.icon className="size-4.5" />
                     </span>
                     <span className="text-sm font-semibold">

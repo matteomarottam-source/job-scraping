@@ -255,7 +255,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
   }
 
   return (
-    <Card className="mt-6 bg-yellow">
+    <Card className="mt-6 bg-peach">
       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-ink brut-sm [&_svg]:size-5">
           {icon}

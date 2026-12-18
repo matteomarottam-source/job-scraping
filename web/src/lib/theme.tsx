@@ -1,4 +1,4 @@
-// The app is light only (the dark theme was dropped with the computis.it restyle).
+// The app is light only (the dark theme was dropped with the light restyle).
 import type { ReactNode } from 'react'
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

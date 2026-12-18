@@ -7,12 +7,12 @@ import { sectorStyle } from '@/lib/sector-style'
 import { cn } from '@/lib/utils'
 
 export function ScoreBadge({ score, className }: { score: number; className?: string }) {
-  const tone = score >= 80 ? 'bg-primary' : score >= 60 ? 'bg-yellow' : 'bg-muted'
+  const tone = score >= 80 ? 'bg-sky' : score >= 60 ? 'bg-peach' : 'bg-muted'
   return (
     <span
       title={`Compatibilità ${score} su 100`}
       className={cn(
-        'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-full border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
+        'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-lg border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
         tone,
         className,
       )}
@@ -22,7 +22,7 @@ export function ScoreBadge({ score, className }: { score: number; className?: st
   )
 }
 
-const MARK_COLORS = ['#c9b8f0', '#a7d8ff', '#ffd9a8', '#b8f0d8', '#ffc4d6', '#faff99', '#d4f5a6']
+const MARK_COLORS = ['#ffd9c2', '#9ad1ff', '#d7cdfb', '#bfe8d4', '#ffd166', '#ffc2d1', '#cfe3ff']
 
 export function CompanyMark({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
   const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
@@ -46,12 +46,12 @@ export function CompanyMark({ name, size = 'md' }: { name: string; size?: 'sm' |
 
 const STATUS_TONE: Record<Status, string> = {
   new: 'bg-muted',
-  shortlisted: 'bg-[#a7d8ff]',
+  shortlisted: 'bg-sky',
   prepared: 'bg-primary',
-  applied: 'bg-[#c9b8f0]',
-  interview: 'bg-yellow',
+  applied: 'bg-[#d7cdfb]',
+  interview: 'bg-sun',
   offer: 'bg-primary',
-  rejected: 'bg-[#ffc4c4]',
+  rejected: 'bg-[#ffc9c2]',
   ignored: 'bg-muted',
 }
 
