@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, ListChecks, Send, Sparkles } from 'lucide-react'
+import { ArrowRight, FileCheck2, Heart, ListChecks, Send, Sparkles } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -8,7 +8,7 @@ import { CollectButton } from '@/components/collect-button'
 import { JobRow } from '@/components/job-row'
 import { Page, PageHeader, SectionTitle } from '@/components/page'
 import { useMove } from '@/lib/actions'
-import { useOverview } from '@/lib/api'
+import { useJobs, useOverview } from '@/lib/api'
 import { greeting } from '@/lib/format'
 
 export function HomePage() {
@@ -154,7 +154,40 @@ export function HomePage() {
           </Card>
         )}
       </div>
+
+      <PassionOffers />
     </Page>
+  )
+}
+
+/** The best new offers in sport, music and cinema, which would otherwise drown among the AI labs. */
+function PassionOffers() {
+  const { data } = useJobs({ status: 'new', sector: 'passioni', limit: 3 })
+  const move = useMove()
+  if (!data?.total) return null
+  return (
+    <div className="mt-10">
+      <SectionTitle
+        action={
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/offerte?settore=passioni">
+              Vedi tutte ({data.total}) <ArrowRight data-icon="inline-end" />
+            </Link>
+          </Button>
+        }
+      >
+        <span className="inline-flex items-center gap-2">
+          <Heart className="size-4 text-rose-500" aria-hidden /> Sport, musica e cinema
+        </span>
+      </SectionTitle>
+      <Card className="py-0">
+        <ul className="divide-y">
+          {data.items.map((job) => (
+            <JobRow key={job.id} job={job} onInterested={() => move(job, 'shortlisted')} onDiscard={() => move(job, 'ignored')} />
+          ))}
+        </ul>
+      </Card>
+    </div>
   )
 }
 

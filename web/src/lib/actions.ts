@@ -3,7 +3,6 @@ import type { JobSummary, Status } from '@shared/types'
 import { useSetStatus } from '@/lib/api'
 
 const MESSAGES: Partial<Record<Status, string>> = {
-  shortlisted: 'Spostata in Candidature → Da preparare',
   ignored: 'Offerta scartata',
   applied: 'Segnata come inviata. Bel lavoro!',
   interview: 'Colloquio segnato. In bocca al lupo!',
@@ -13,6 +12,13 @@ const MESSAGES: Partial<Record<Status, string>> = {
   prepared: 'Segnata come pronta da inviare',
 }
 
+const message = (status: Status, hasDescription: boolean) =>
+  status === 'shortlisted'
+    ? hasDescription
+      ? 'In Candidature: Claude prepara il pacchetto da solo'
+      : 'In Candidature: incolla il testo dell’annuncio e Claude lo prepara'
+    : (MESSAGES[status] ?? 'Stato aggiornato')
+
 /** Change a job's status with a toast that can undo it. */
 export function useMove() {
   const set = useSetStatus()
@@ -21,8 +27,8 @@ export function useMove() {
     set.mutate(
       { id: job.id, status },
       {
-        onSuccess: () =>
-          toast(MESSAGES[status] ?? 'Stato aggiornato', {
+        onSuccess: (saved) =>
+          toast(message(status, saved.hasDescription), {
             description: job.title,
             action: { label: 'Annulla', onClick: () => set.mutate({ id: job.id, status: previous }) },
           }),

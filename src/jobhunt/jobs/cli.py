@@ -30,7 +30,7 @@ from .companies import Company, load_companies
 from .http import FetchError
 from .score import assess, title_gate
 from .sources.ats import FETCHERS, probe
-from .sources.jobspy_source import build_queries, run_queries
+from .sources.jobspy_source import build_queries, build_sector_queries, run_queries
 
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DB = ROOT / "data" / "jobs.db"
@@ -86,12 +86,17 @@ def cmd_collect(args) -> int:
 
     if args.only in (None, "jobspy"):
         cfg = (yaml.safe_load(Path(args.search).read_text(encoding="utf-8")) or {}).get("jobspy", {})
-        queries = build_queries(cfg)
-        if queries:
-            n = min(args.jobspy_queries or cfg.get("queries_per_run", 10), len(queries))
-            start = int(db.get_meta(conn, "jobspy_offset", "0")) % len(queries)
+        rotations = [("generiche", build_queries(cfg), args.jobspy_queries or cfg.get("queries_per_run", 10),
+                      "jobspy_offset"),
+                     ("sport, musica e cinema", build_sector_queries(cfg),
+                      (cfg.get("sectors") or {}).get("per_run", 4), "jobspy_sector_offset")]
+        for label, queries, per_run, meta_key in rotations:
+            if not queries or not per_run:
+                continue
+            n = min(per_run, len(queries))
+            start = int(db.get_meta(conn, meta_key, "0")) % len(queries)
             batch = [queries[(start + i) % len(queries)] for i in range(n)]
-            print(f"JobSpy: ricerche {start + 1}-{start + n} di {len(queries)} (a rotazione)")
+            print(f"JobSpy, ricerche {label}: {start + 1}-{start + n} di {len(queries)} (a rotazione)")
             try:
                 for job in run_queries(batch, cfg):
                     store(job)
@@ -99,7 +104,8 @@ def cmd_collect(args) -> int:
             except RuntimeError as e:
                 errors.append(str(e))
                 print(f"  ! {e}")
-            db.set_meta(conn, "jobspy_offset", str((start + n) % len(queries)))
+                break
+            db.set_meta(conn, meta_key, str((start + n) % len(queries)))
 
     conn.execute("INSERT INTO runs(started, finished, scope, fetched, kept, new, errors) VALUES(?,?,?,?,?,?,?)",
                  (started, db.now_iso(), args.only or "all", stats["fetched"], stats["kept"], stats["new"],

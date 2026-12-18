@@ -167,6 +167,20 @@ def test_smartrecruiters_prefilter_skips_detail(monkeypatch):
     assert sum(u.endswith("/postings/2") for u in calls) == 0
 
 
+def test_teamtailor_rss(monkeypatch):
+    rss = """<?xml version="1.0"?><rss version="2.0" xmlns:tt="https://teamtailor.com/locations"><channel>
+      <item><title> Data Science Intern </title><description>&lt;p&gt;Music &amp;amp; data&lt;/p&gt;</description>
+        <pubDate>Fri, 24 Apr 2026 17:20:32 +0200</pubDate><link>https://co.teamtailor.com/jobs/1-x</link>
+        <remoteStatus>none</remoteStatus><guid>g1</guid>
+        <tt:locations><tt:location><tt:city>Paris</tt:city><tt:country>France</tt:country></tt:location></tt:locations>
+        <tt:department>Data</tt:department></item></channel></rss>"""
+    monkeypatch.setattr(ats, "get_text", lambda *a, **k: rss)
+    [j] = list(ats.teamtailor(Company(name="Co", ats="teamtailor", token="co", category="music")))
+    assert j.source == "teamtailor" and j.source_id == "g1" and j.title == "Data Science Intern"
+    assert j.locations == ["Paris, France"] and j.posted_at == "2026-04-24" and j.department == "Data"
+    assert "Music & data" in j.description and j.company_category == "music"
+
+
 # ---- database
 def test_db_upsert_dedupe_and_close(tmp_path):
     conn = db.connect(tmp_path / "j.db")
@@ -238,3 +252,32 @@ def test_describe_saves_pasted_text_and_rescores(tmp_path, monkeypatch, capsys):
     assert cli.main(["--db", str(path), "describe", str(before["id"])]) == 0
     after = db.connect(path).execute("SELECT description, score FROM jobs").fetchone()
     assert after["description"] == text.strip() and after["score"] > before["score"]
+
+
+# ---- sectors (sport, music, film)
+def test_sector_of_known_names_keywords_and_benefits():
+    from jobhunt.jobs.score import sector_of
+    assert sector_of(job("Data Science Intern", company="DAZN")) == "sports"
+    assert sector_of(job("Data Science Intern", company="Spotify")) == "music"
+    assert sector_of(job("Data Science Intern", company="Sky Deutschland")) == "film"
+    assert sector_of(job("Football Data Analyst Intern")) == "sports"
+    # one-word names that are also common words only count as the whole name
+    assert sector_of(job("Data Science Intern", company="Tidal Wave Solar")) == ""
+    assert sector_of(job("Data Science Intern", company="Skyscanner")) == ""
+    # a sports-club benefit is not a sports company
+    assert sector_of(job("Data Science Intern", "Perks: Urban Sports Club. Sports club discount. Sports club.")) == ""
+
+
+def test_passion_sector_bonus():
+    plain = assess(job("Data Analyst Intern", "Python and SQL."), TODAY)
+    football = assess(job("Data Analyst Intern", "Python and SQL.", company="OneFootball"), TODAY)
+    assert football.sector == "sports" and football.score == plain.score + 10
+
+
+def test_sector_queries_interleave():
+    from jobhunt.jobs.sources.jobspy_source import build_sector_queries
+    cfg = {"sectors": {"locations": [{"location": "Europe"}], "sports": ["a", "b", "c"], "music": ["m"], "film": ["f"]}}
+    qs = build_sector_queries(cfg)
+    assert [(q.term, q.category) for q in qs] == [("a", "sports"), ("m", "music"), ("f", "film"),
+                                                    ("b", "sports"), ("c", "sports")]
+    assert all(q.location == "Europe" and not q.country_indeed for q in qs)

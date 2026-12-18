@@ -28,6 +28,7 @@ export interface JobSummary {
   status: Status
   flags: string[]
   source: string
+  category: string          // company sector: sports, music, film, gaming, ai_lab...
   active: boolean
   hasDescription: boolean
   hasPackage: boolean
@@ -49,7 +50,6 @@ export interface JobDetail extends JobSummary {
   reasons: string[]
   notes: string
   department: string
-  category: string
   package: { dir: string | null; files: PackageFiles }
   events: { status: Status; at: string }[]
   tailoring: boolean
@@ -101,4 +101,11 @@ export interface PublicTask {
   finished: number | null
   last: string
   log?: string[]
+}
+
+/** Claude prepares one package at a time; the rest wait in this queue. */
+export interface TailorQueue {
+  running: number | null // job id being prepared now
+  queue: number[] // job ids waiting, in order
+  unprepared: number // offers in "Da preparare" with no package that are not queued
 }

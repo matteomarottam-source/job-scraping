@@ -106,7 +106,64 @@ def posting_language(text: str) -> str:
     return "en" if counts["en"] else ""
 
 
-PASSION_CATEGORIES = {"sports", "football", "music", "gaming"}
+PASSION_CATEGORIES = {"sports", "football", "music", "film"}   # +10: what the user loves
+SIDE_PASSIONS = {"gaming"}                                     # +5
+
+# Sector of postings whose company is not in companies.yaml (JobSpy): known names first,
+# then keywords. A keyword counts once in title/company/department, or 3+ times in the text,
+# so a "sports club membership" line in the benefits does not make a bank a sports company.
+KNOWN_COMPANIES = {
+    "sports": ["dazn", "onefootball", "stats perform", "opta", "sportradar", "genius sports", "hudl", "statsbomb",
+               "wyscout", "skillcorner", "kognia", "scisports", "second spectrum", "catapult", "kitman",
+               "sofascore", "fotmob", "livescore", "transfermarkt", "fifa", "uefa", "laliga", "la liga",
+               "bundesliga", "premier league", "lega serie a", "city football group", "red bull racing",
+               "mclaren", "ferrari", "mercedes-amg", "williams racing", "formula 1", "adidas", "nike", "puma",
+               "decathlon", "on running", "strava", "whoop", "oura", "garmin", "eurosport", "flutter entertainment",
+               "betfair", "fanduel", "kambi", "betsson", "tipico", "entain", "sorare", "fc", "calcio",
+               "football club", "real madrid", "juventus", "benfica", "ajax", "olympique"],
+    "music": ["spotify", "deezer", "soundcloud", "epidemic sound", "universal music", "sony music",
+              "warner music", "musixmatch", "ableton", "native instruments", "splice", "suno",
+              "udio", "bandcamp", "beatport", "live nation", "ticketmaster", "eventim", "kobalt", "bmg",
+              "audible", "storytel", "podimo", "songtradr", "landr", "bandlab", "shazam", "qobuz"],
+    "film": ["netflix", "disney", "warner bros", "paramount", "universal pictures", "sony pictures", "mubi",
+             "a24", "canal\\+", "studiocanal", "banijay", "fremantle", "endemol", "mediaset", "rai",
+             "prosiebensat1", "prosiebensat.1", "rtl", "sky", "itv", "bbc", "viaplay", "framestore", "dneg", "industrial light",
+             "weta", "pathé", "pathe", "gaumont", "luma ai", "synthesia", "heygen",
+             "wonder dynamics", "flawless ai", "moonvalley", "dailymotion", "vimeo"],
+}
+# names that are also common words: only when they are the whole company name
+KNOWN_EXACT = {"music": ["tidal", "believe", "audible"], "film": ["sky", "rai", "rtl", "itv"]}
+for _sector, _names in KNOWN_EXACT.items():
+    KNOWN_COMPANIES[_sector] = [n for n in KNOWN_COMPANIES[_sector] if n not in _names]
+_LEGAL = r"(\s+(ltd|limited|gmbh|sas|sa|s\.p\.a\.|spa|inc|ab|ag|group|plc|digital|music|deutschland|italia|uk))*"
+KNOWN_RX = {sector: re.compile(r"(?<![\w])(" + "|".join(names) + r")(?![\w])"
+                               + (r"|^(" + "|".join(KNOWN_EXACT[sector]) + r")" + _LEGAL + r"\W*$" if sector in KNOWN_EXACT else ""), I)
+            for sector, names in KNOWN_COMPANIES.items()}
+SECTOR_WORDS = {
+    "sports": re.compile(r"\b(football|soccer|calcio|f[uú]tbol|futebol|fu[sß]ball|sports?(?! club)|athletes?|"
+                         r"formula ?1|motorsport|basketball|tennis|cycling|esports?|match data)\b", I),
+    "music": re.compile(r"\b(music|musicians?|songs?|songwriters?|record labels?|recording artists?|"
+                        r"royalt(y|ies)|playlists?|podcasts?|audiobooks?|concerts?|live events)\b", I),
+    "film": re.compile(r"\b(film|films|filmmak\w*|cinema|movies?|tv (series|shows?)|television|"
+                       r"broadcast(ing|ers?)?|visual effects|vfx|post-production|box office|"
+                       r"video generation|generative video|streaming (service|platform) for (films?|movies?|series))\b", I),
+}
+
+
+def sector_of(job: Job) -> str:
+    """'sports' | 'music' | 'film' | '' for a posting without a configured company category."""
+    for sector, rx in KNOWN_RX.items():
+        if rx.search(job.company):
+            return sector
+    head = f"{job.title} {job.company} {job.department}"
+    for sector, rx in SECTOR_WORDS.items():
+        if rx.search(head):
+            return sector
+    counts = {sector: len(rx.findall(job.description or "")) for sector, rx in SECTOR_WORDS.items()}
+    best = max(counts, key=counts.get)
+    return best if counts[best] >= 3 else ""
+
+
 MIN_KEEP = 30
 TODAY = date.today
 
@@ -122,6 +179,7 @@ class Assessment:
     reasons: list[str] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
     rejected: str = ""
+    sector: str = ""      # company category, or the one guessed by sector_of()
 
 
 def level_of(title: str, level_hint: str = "") -> str:
@@ -161,7 +219,7 @@ def assess(job: Job, today: date | None = None) -> Assessment:
     tier = best_tier(countries, job.locations)
     level = level_of(title, job.level_hint)
     track = track_of(title, desc)
-    a = Assessment(0, False, level, track, tier, countries)
+    a = Assessment(0, False, level, track, tier, countries, sector=job.company_category or sector_of(job))
     score = 0
 
     if SENIOR.search(title) and level == "unknown":
@@ -207,9 +265,12 @@ def assess(job: Job, today: date | None = None) -> Assessment:
         score += bonus
         a.reasons.append(f"+{bonus} competenze tue nel testo ({', '.join(hits[:6])})")
 
-    cat = (job.company_category or "").lower()
+    cat = a.sector.lower()
     if cat in PASSION_CATEGORIES:
-        score += 5; a.reasons.append(f"+5 settore che ami ({cat})")
+        label = {"sports": "sport", "football": "calcio", "music": "musica", "film": "cinema e video"}[cat]
+        score += 10; a.reasons.append(f"+10 settore che ami ({label})")
+    elif cat in SIDE_PASSIONS:
+        score += 5; a.reasons.append(f"+5 settore che ti piace ({cat})")
     elif cat == "ai_lab":
         score += 5; a.reasons.append("+5 AI lab")
 

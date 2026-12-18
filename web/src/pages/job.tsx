@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  AlertTriangle, ArrowLeft, Check, ClipboardCopy, ExternalLink, FolderOpen, Loader2, MoreHorizontal, PartyPopper,
+  AlertTriangle, ArrowLeft, Check, ClipboardCopy, Clock, ExternalLink, FolderOpen, Loader2, MoreHorizontal, PartyPopper,
   Send, Sparkles, X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -19,12 +19,12 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
-import { CompanyMark, ScoreBadge, StatusBadge } from '@/components/job-bits'
+import { CompanyMark, ScoreBadge, SectorTag, StatusBadge } from '@/components/job-bits'
 import { Page } from '@/components/page'
 import { TaskDialog } from '@/components/tasks-indicator'
 import { useMove } from '@/lib/actions'
 import {
-  useJob, useOpenFolder, usePackageText, useSaveDescription, useSaveNotes, useTailor, useTasks,
+  useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
 } from '@/lib/api'
 import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -76,6 +76,7 @@ export function JobPage() {
             <StatusBadge status={job.status} />
             <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{LEVEL_LABEL[job.level]}</Badge>
             <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{TRACK_LABEL[job.track]}</Badge>
+            <SectorTag sector={job.category} withLabel className="px-1" />
             {!job.active && <Badge variant="destructive" className="h-6 rounded-full px-2.5">Non più online</Badge>}
           </div>
         </div>
@@ -154,7 +155,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
   const { data: tasks } = useTasks()
   const [log, setLog] = useState<string | null>(null)
   const task = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id && t.status === 'running')
-  const otherBusy = tasks?.find((t) => t.kind === 'tailor' && t.status === 'running' && t.jobId !== job.id)
+  const spot = useQueueSpot(job.id)
   const applyUrl = job.applyUrl || job.url
   const report = usePackageText(job.id, 'report', !!job.package.files.report && ['shortlisted', 'prepared'].includes(job.status))
   const blocker = report.data?.markdown
@@ -168,7 +169,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
   let text: ReactNode = ''
   let buttons: ReactNode = null
 
-  if (job.tailoring || task) {
+  if (job.tailoring || task || spot === 'running') {
     icon = <Loader2 className="animate-spin" />
     title = 'Claude sta preparando il pacchetto'
     text = <span className="line-clamp-1">{task?.last || 'Avvio…'}</span>
@@ -191,13 +192,15 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
           title = 'Manca il testo dell’annuncio'
           text = 'Aprilo sul sito, copia tutta la descrizione e incollala qui sotto nella scheda Annuncio. Poi potrai preparare il pacchetto.'
           buttons = <Button asChild variant="outline" size="xl"><a href={job.url} target="_blank" rel="noreferrer">Apri annuncio <ExternalLink data-icon="inline-end" /></a></Button>
+        } else if (typeof spot === 'number') {
+          icon = <Clock />
+          title = spot === 1 ? 'In coda: è la prossima' : `In coda: ${spot}ª`
+          text = 'Claude prepara un pacchetto alla volta e parte da solo con questa appena finisce le altre. Non devi fare niente.'
         } else {
           title = 'Prepara il pacchetto su misura'
-          text = otherBusy
-            ? `Claude sta già lavorando a un’altra offerta (${otherBusy.label}). Aspetta che finisca.`
-            : 'Claude scrive CV, lettera, risposte ai moduli e messaggi per i recruiter, usando solo esperienze vere del tuo profilo. Servono 3–5 minuti.'
+          text = 'Claude scrive CV, lettera, risposte ai moduli e messaggi per i recruiter, usando solo esperienze vere del tuo profilo. Servono 3–5 minuti.'
           buttons = (
-            <Button size="xl" onClick={() => tailor.mutate(job.id)} disabled={!!otherBusy || tailor.isPending}>
+            <Button size="xl" onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
               <Sparkles data-icon="inline-start" /> Prepara con Claude
             </Button>
           )
@@ -284,7 +287,7 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
                 <DropdownMenuItem onClick={() => openFolder.mutate(job.id)}><FolderOpen /> Apri la cartella dei file</DropdownMenuItem>
               )}
               {job.package.dir && job.status !== 'new' && (
-                <DropdownMenuItem disabled={!!task || !!otherBusy || !job.description} onClick={() => tailor.mutate(job.id)}>
+                <DropdownMenuItem disabled={!!task || spot !== null || !job.description} onClick={() => tailor.mutate(job.id)}>
                   <Sparkles /> Rifai il pacchetto con Claude
                 </DropdownMenuItem>
               )}

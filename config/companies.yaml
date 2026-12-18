@@ -1,6 +1,7 @@
 # Aziende con una bacheca ATS pubblica, verificate il 2026-12-18 con `jobhunt-jobs discover`.
 # Per aggiungerne una: uv run jobhunt-jobs discover <slug> e incolla la riga stampata.
-# Le aziende senza ATS pubblico (Mistral, Spotify, Klarna, club di calcio, Airbus...) arrivano da JobSpy.
+# Le aziende senza ATS pubblico (Mistral, Spotify, Klarna, quasi tutti i club di calcio, Airbus...) arrivano da JobSpy,
+# che ha anche ricerche dedicate a sport, musica e cinema (config/search.yaml).
 companies:
 
   # --- Laboratori AI ---
@@ -110,11 +111,45 @@ companies:
   - {name: "Sorare", ats: ashby, token: sorare, category: sports, hq: FR}  # 2 annunci
   - {name: "Sportradar", ats: smartrecruiters, token: Sportradar, category: sports, hq: CH}  # 119 annunci
   - {name: "Teamworks", ats: ashby, token: teamworks, category: sports, hq: US}  # 7 annunci
+  - {name: "Stats Perform (Opta)", ats: teamtailor, token: statsperform, category: sports, hq: GB}  # 12 annunci
+  - {name: "Juventus", ats: teamtailor, token: juventus, category: sports, hq: IT}  # 1 annunci
+  - {name: "Red Bull", ats: smartrecruiters, token: redbull, category: sports, hq: AT}  # 1136 annunci
+  - {name: "Strava", ats: ashby, token: strava, category: sports, hq: US}  # 27 annunci
+  - {name: "WHOOP", ats: ashby, token: whoop, category: sports, hq: US}  # 88 annunci
+  - {name: "Oura", ats: greenhouse, token: oura, category: sports, hq: FI}  # 99 annunci
+  - {name: "Zwift", ats: greenhouse, token: zwift, category: sports, hq: US}  # 6 annunci
+  - {name: "Runna", ats: ashby, token: runna, category: sports, hq: GB}  # 9 annunci
+  - {name: "Peloton", ats: greenhouse, token: peloton, category: sports, hq: US}  # 48 annunci
+  - {name: "Kambi", ats: teamtailor, token: kambi, category: sports, hq: SE}  # 6 annunci
+  - {name: "Tipico", ats: smartrecruiters, token: tipico, category: sports, hq: DE}  # 187 annunci
+  - {name: "Entain", ats: smartrecruiters, token: entain, category: sports, hq: GB}  # 246 annunci
+  - {name: "Winamax", ats: lever, token: winamax, category: sports, hq: FR}  # 15 annunci
+  - {name: "PrizePicks", ats: greenhouse, token: prizepicks, category: sports, hq: US}  # 19 annunci
 
   # --- Musica ---
   - {name: "Believe", ats: smartrecruiters, token: believe, category: music, hq: FR}  # 22 annunci
   - {name: "Musixmatch", ats: lever, token: musixmatch, category: music, hq: IT}  # 7 annunci
   - {name: "Splice", ats: smartrecruiters, token: splice, category: music, hq: US}  # 6 annunci
+  - {name: "Deezer", ats: teamtailor, token: deezer, category: music, hq: FR}  # 8 annunci
+  - {name: "Suno", ats: ashby, token: suno, category: music, hq: US}  # 43 annunci
+  - {name: "Udio", ats: greenhouse, token: udio, category: music, hq: US}  # 5 annunci
+  - {name: "DistroKid", ats: greenhouse, token: distrokid, category: music, hq: US}  # 2 annunci
+  - {name: "Universal Music Group", ats: smartrecruiters, token: UniversalMusicGroup, category: music, hq: NL}  # 1 annunci
+  - {name: "Podimo", ats: teamtailor, token: podimo, category: music, hq: DK}  # 10 annunci (podcast)
+  - {name: "Storytel", ats: teamtailor, token: storytel, category: music, hq: SE}  # 5 annunci (audiolibri)
+
+  # --- Cinema, video e streaming ---
+  - {name: "MUBI", ats: ashby, token: mubi, category: film, hq: GB}  # 4 annunci
+  - {name: "A24", ats: greenhouse, token: a24, category: film, hq: US}  # 8 annunci
+  - {name: "Viaplay", ats: teamtailor, token: nent, category: film, hq: SE}  # 10 annunci
+  - {name: "TV 2", ats: teamtailor, token: tv2, category: film, hq: NO}  # 6 annunci
+  - {name: "Runway", ats: ashby, token: runway, category: film, hq: US}  # 3 annunci (video AI)
+  - {name: "Luma AI", ats: ashby, token: lumaai, category: film, hq: US}  # 10 annunci (video AI)
+  - {name: "Pika", ats: ashby, token: pika, category: film, hq: US}  # 12 annunci (video AI)
+  - {name: "HeyGen", ats: greenhouse, token: heygen, category: film, hq: US}  # 20 annunci (video AI)
+  - {name: "Hedra", ats: ashby, token: hedra, category: film, hq: US}  # 9 annunci (video AI)
+  - {name: "Tavus", ats: ashby, token: tavus, category: film, hq: US}  # 19 annunci (video AI)
+  - {name: "Descript", ats: greenhouse, token: descript, category: film, hq: US}  # 13 annunci (montaggio AI)
 
   # --- Gaming ---
   - {name: "CD PROJEKT RED", ats: smartrecruiters, token: CDPROJEKTRED, category: gaming, hq: PL}  # 63 annunci
@@ -126,6 +161,8 @@ companies:
   - {name: "Ubisoft", ats: smartrecruiters, token: Ubisoft2, category: gaming, hq: FR}  # 235 annunci
   - {name: "Voodoo", ats: ashby, token: voodoo, category: gaming, hq: FR}  # 99 annunci
   - {name: "Wildlife Studios", ats: greenhouse, token: wildlifestudios, category: gaming, hq: BR}  # 11 annunci
+  - {name: "Gameloft", ats: teamtailor, token: gameloft, category: gaming, hq: FR}  # 25 annunci
+  - {name: "Embark Studios", ats: teamtailor, token: embarkstudios, category: gaming, hq: SE}  # 5 annunci
 
-# Bacheche trovate ma vuote oggi (token forse cambiato): Black Forest Labs (workable/bfl), Bolt (ashby/bolt), Destinus (greenhouse/destinus), Google DeepMind (workable/deepmind), InstaDeep (workable/instadeep), Moon Active (ashby/moonactive), Pipedrive (lever/pipedrive), Rocket Factory Augsburg (greenhouse/rfa), Spotify (lever/spotify), Talkdesk (ashby/talkdesk)
-# Non trovate su nessun ATS pubblico: Mistral AI, Sana Labs, Cleanlab, Qdrant, Kyutai, Unbabel, OutSystems, Defined.ai, Climeworks, Lakera, Personio, Klarna, Revolut, Criteo, Glovo, Factorial, Visa, Siemens Healthineers, IKEA, Booking.com, Unity, King, Rovio, Embark Studios, Miniclip, Electronic Arts, SoundCloud, Deezer, Native Instruments, Ableton, Epidemic Sound, Moises, Audible Magic, Stats Perform, SciSports, Zelus Analytics, Second Spectrum, OneFootball, DAZN, Betfair/Flutter, Kambi, Footovision, Track160, Skillcorner, Fanatics, City Football Group, Real Madrid, FC Barcelona, Liverpool FC, Arsenal, Brentford FC, Brighton & Hove Albion, The Exploration Company, Quantum Systems, Open Cosmos, D-Orbit, Satellogic, Airbus, Tekever, Pixxel, Merantix, Xebia, Elastic Path, BigData Republic, Eraneos, Capgemini Invent
+# Bacheche trovate ma vuote oggi (token forse cambiato): Black Forest Labs (workable/bfl), Bolt (ashby/bolt), Destinus (greenhouse/destinus), Google DeepMind (workable/deepmind), InstaDeep (workable/instadeep), Moon Active (ashby/moonactive), Pipedrive (lever/pipedrive), Rocket Factory Augsburg (greenhouse/rfa), Spotify (lever/spotify), Talkdesk (ashby/talkdesk), Voicemod, Flawless, Framestore, Kapwing, Lightricks
+# Non trovate su nessun ATS pubblico: Mistral AI, Sana Labs, Cleanlab, Qdrant, Kyutai, Unbabel, OutSystems, Defined.ai, Climeworks, Lakera, Personio, Klarna, Revolut, Criteo, Glovo, Factorial, Visa, Siemens Healthineers, IKEA, Booking.com, Unity, King, Rovio, Embark Studios, Miniclip, Electronic Arts, SoundCloud, Native Instruments, Ableton, Epidemic Sound, Moises, Audible Magic, SciSports, Zelus Analytics, Second Spectrum, OneFootball, DAZN, Betfair/Flutter, Kambi, Footovision, Track160, Skillcorner, Fanatics, City Football Group, Real Madrid, FC Barcelona, Liverpool FC, Arsenal, Brentford FC, Brighton & Hove Albion, The Exploration Company, Quantum Systems, Open Cosmos, D-Orbit, Satellogic, Airbus, Tekever, Pixxel, Merantix, Xebia, Elastic Path, BigData Republic, Eraneos, Capgemini Invent, Universal/Sony/Warner Music (quasi tutto su Workday), Epidemic Sound, Spotify, Netflix, Disney, Canal+, Mediaset, DAZN, OneFootball, Kognia, Real Madrid, Barça, Bayern, Benfica, Ajax, PSG, Adidas, Nike, Puma

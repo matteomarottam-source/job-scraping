@@ -44,7 +44,10 @@ export interface Command {
 
 export class TaskRunner {
   tasks = new Map<string, Task>()
+  /** Called once a task has ended (done, failed or cancelled). */
+  onFinish?: (task: Task) => void
   private n = 0
+  private children = new Map<string, ReturnType<typeof spawn>>()
 
   constructor(
     private root: string,
@@ -73,6 +76,16 @@ export class TaskRunner {
     return this.start('tailor', `Pacchetto per #${jobId}`, jobId, this.commands.tailor(jobId))
   }
 
+  /** Stops the running task for a job (e.g. the user took it back out of Candidature). */
+  cancel(kind: TaskKind, jobId: number): boolean {
+    const t = this.running(kind, jobId)
+    const child = t && this.children.get(t.id)
+    if (!t || !child) return false
+    t.lines.push('Annullato: l’offerta non è più tra quelle da preparare')
+    child.kill('SIGTERM')
+    return true
+  }
+
   list(): PublicTask[] {
     return [...this.tasks.values()].sort((a, b) => b.started - a.started).map((t) => publicTask(t))
   }
@@ -98,10 +111,13 @@ export class TaskRunner {
       if (task.status !== 'running') return
       task.status = status
       task.finished = Date.now()
+      this.children.delete(task.id)
       log.end()
+      this.onFinish?.(task)
     }
 
     const child = spawn(c.cmd, c.args, { cwd: this.root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    this.children.set(task.id, child)
     let buf = ''
     const onData = (chunk: Buffer) => {
       buf += chunk.toString('utf8')
@@ -118,10 +134,10 @@ export class TaskRunner {
       emit(err.code === 'ENOENT' ? `Comando non trovato: ${c.cmd}` : String(err))
       finish('failed')
     })
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (task.status !== 'running') return
       if (buf) for (const line of c.json ? describeEvent(buf) : [buf]) emit(line)
-      if (code) emit(`Terminato con codice ${code}`)
+      if (code || signal) emit(signal ? `Interrotto (${signal})` : `Terminato con codice ${code}`)
       finish(code === 0 ? 'done' : 'failed')
     })
     return task

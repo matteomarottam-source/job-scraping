@@ -1,4 +1,4 @@
-"""Public job-board APIs of the five ATS. No login, no keys: the same JSON the career pages load.
+"""Public job-board APIs of six ATS. No login, no keys: the same JSON (or RSS) the career pages load.
 
 Each fetcher takes a Company and a `prefilter(title, level_hint) -> bool`. Only
 SmartRecruiters uses it (to avoid one detail request per posting); the others
@@ -7,11 +7,13 @@ return the full board and filtering happens later in score.py.
 
 from __future__ import annotations
 
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 from ..companies import Company
-from ..http import FetchError, get_json
+from ..http import FetchError, get_json, get_text
 from ..models import Job
 from ..text import html_to_text
 
@@ -154,8 +156,42 @@ def smartrecruiters(c: Company, prefilter: Prefilter | None = None) -> Iterator[
         )
 
 
+TT = "{https://teamtailor.com/locations}"
+
+
+def _rfc822_to_date(value: str) -> str:
+    try:
+        return parsedate_to_datetime(value).strftime("%Y-%m-%d")
+    except (TypeError, ValueError):
+        return ""
+
+
+def teamtailor(c: Company, prefilter: Prefilter | None = None) -> Iterator[Job]:
+    """Teamtailor boards (common in the Nordics): the public RSS feed at <token>.teamtailor.com/jobs.rss."""
+    url = f"https://{c.token}.teamtailor.com/jobs.rss"
+    try:
+        root = ET.fromstring(get_text(url))
+    except ET.ParseError:
+        raise FetchError(url, None, "bad RSS") from None
+    for item in root.iter("item"):
+        locs, countries = [], []
+        for loc in item.iter(f"{TT}location"):
+            city, country = loc.findtext(f"{TT}city", ""), loc.findtext(f"{TT}country", "")
+            locs.append(", ".join(x for x in (city, country) if x) or loc.findtext(f"{TT}name", ""))
+        remote_status = (item.findtext("remoteStatus") or "").lower()
+        yield Job(
+            source="teamtailor", source_id=item.findtext("guid") or item.findtext("link") or "",
+            company=c.name, title=(item.findtext("title") or "").strip(), url=item.findtext("link") or "",
+            locations=[x for x in dict.fromkeys(locs) if x], countries=countries,
+            remote=True if remote_status == "fully" else None,
+            description=html_to_text(item.findtext("description")),
+            department=item.findtext(f"{TT}department") or "",
+            posted_at=_rfc822_to_date(item.findtext("pubDate") or ""), company_category=c.category,
+        )
+
+
 FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby,
-            "workable": workable, "smartrecruiters": smartrecruiters}
+            "workable": workable, "smartrecruiters": smartrecruiters, "teamtailor": teamtailor}
 
 
 def probe(slug: str) -> list[tuple[str, str, int]]:
@@ -182,4 +218,10 @@ def probe(slug: str) -> list[tuple[str, str, int]]:
         if ats == "smartrecruiters" and n == 0:  # SR answers 200 for any name
             continue
         hits.append((ats, region, n))
+    try:
+        n = get_text(f"https://{slug}.teamtailor.com/jobs.rss", timeout=20, retries=1).count("<item>")
+        if n:
+            hits.append(("teamtailor", "", n))
+    except FetchError:
+        pass
     return hits

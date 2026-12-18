@@ -13,8 +13,8 @@ on a SQLite database, and a TypeScript app (React, Tailwind, shadcn/ui, Hono) to
 
 | Step | How |
 |---|---|
-| **Collect** | Public job-board APIs of ~100 companies (Greenhouse, Lever, Ashby, Workable, SmartRecruiters), plus LinkedIn and Indeed through [JobSpy](https://github.com/speedyapply/JobSpy) as a guest, never logged in, at low volume. |
-| **Score** | Transparent rules (no LLM): seniority, role type, location, skills in the text, language requirements, duration, start date, visa, unpaid. Every point has a written reason. |
+| **Collect** | Public job-board APIs of ~135 companies (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Teamtailor), plus LinkedIn and Indeed through [JobSpy](https://github.com/speedyapply/JobSpy) as a guest, never logged in, at low volume. Dedicated searches cover the industries you care about (sport and football, music, film), in their own rotation. |
+| **Score** | Transparent rules (no LLM): seniority, role type, location, skills in the text, language requirements, duration, start date, visa, unpaid, and a bonus for the industries you love (detected from the company, the title or the text). Every point has a written reason. |
 | **Track** | A local app: today's next steps, an inbox of offers to triage, and the application pipeline (to prepare, ready to send, sent, interview, outcome) with notes and a weekly target. |
 | **Tailor** | The `/tailor` skill writes a one-page CV, a cover letter, form answers, outreach messages and a fit report for one posting. |
 | **Stay honest** | Every CV bullet comes from a master profile that you write. The builder rejects unknown ids, invented numbers, skills that are not in the profile, and numbers marked confidential. |
@@ -81,7 +81,7 @@ The *Oggi* page always says what to do next.
 
 ```
 config/companies.yaml     companies and their public ATS boards
-config/search.yaml        LinkedIn/Indeed search terms and locations (rotated across runs)
+config/search.yaml        LinkedIn/Indeed search terms, locations and per-industry searches (rotated across runs)
 cv/example/               a fictional master profile to start from
 cv/templates/             LaTeX templates for the CV and the cover letter
 src/jobhunt/jobs/         collection, scoring, SQLite

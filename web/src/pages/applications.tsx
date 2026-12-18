@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, BriefcaseBusiness, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BriefcaseBusiness, Clock, Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import type { JobSummary, Status } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { CompanyMark, StatusBadge } from '@/components/job-bits'
 import { Page, PageHeader } from '@/components/page'
 import { useMove } from '@/lib/actions'
-import { useJobs, useOverview, useTailor, useTasks } from '@/lib/api'
+import { useJobs, useOverview, useQueueSpot, useTailor, useTailorAll, useTailorQueue, useTasks } from '@/lib/api'
 import { ago, place } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +25,12 @@ export function ApplicationsPage() {
   const { data: overview } = useOverview()
   const stage = STAGES.find((s) => s.key === params.get('fase')) ?? STAGES[0]
   const { data, isLoading } = useJobs({ status: stage.statuses.join(','), sort: 'updated', limit: 200 })
+  const { data: q } = useTailorQueue()
+  // In "Da preparare" the list follows Claude's queue: the one being prepared, then the next ones.
+  const rank = (id: number) => (q?.running === id ? -1 : (q?.queue.indexOf(id) ?? -1) >= 0 ? q!.queue.indexOf(id) : 1e9)
+  const items = stage.key === 'shortlisted' && data
+    ? [...data.items].sort((a, b) => rank(a.id) - rank(b.id))
+    : data?.items
   const count = (s: (typeof STAGES)[number]) => s.statuses.reduce((n, st) => n + (overview?.byStatus[st] ?? 0), 0)
 
   return (
@@ -62,14 +68,16 @@ export function ApplicationsPage() {
         </ol>
       </nav>
 
+      {stage.key === 'shortlisted' && <QueueBar />}
+
       <div className="mt-6">
         {isLoading ? (
           <div className="space-y-3">
             {[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)}
           </div>
-        ) : data?.items.length ? (
+        ) : items?.length ? (
           <ul className="space-y-3">
-            {data.items.map((job) => <ApplicationCard key={job.id} job={job} />)}
+            {items.map((job) => <ApplicationCard key={job.id} job={job} />)}
           </ul>
         ) : (
           <Card>
@@ -96,21 +104,60 @@ export function ApplicationsPage() {
   )
 }
 
+/** Claude works through "Da preparare" on its own: this says how far it is, or starts the leftovers. */
+function QueueBar() {
+  const { data: q } = useTailorQueue()
+  const all = useTailorAll()
+  if (!q) return null
+  const waiting = q.queue.length + (q.running ? 1 : 0)
+  if (!waiting && !q.unprepared) return null
+  return (
+    <Card className="mt-6 flex flex-row items-center gap-3 px-5 py-3.5">
+      {waiting ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" /> : <Sparkles className="size-4 shrink-0 text-primary" />}
+      <p className="min-w-0 flex-1 text-sm">
+        {waiting ? (
+          <>
+            <span className="font-medium">Claude sta preparando {waiting} {waiting === 1 ? 'pacchetto' : 'pacchetti'}</span>
+            <span className="text-muted-foreground"> · uno alla volta, in automatico. Puoi chiudere questa pagina.</span>
+          </>
+        ) : (
+          <>
+            <span className="font-medium">{q.unprepared} {q.unprepared === 1 ? 'offerta aspetta' : 'offerte aspettano'} il pacchetto</span>
+            <span className="text-muted-foreground"> · quelle nuove partono da sole quando le accetti.</span>
+          </>
+        )}
+      </p>
+      {q.unprepared > 0 && (
+        <Button variant={waiting ? 'outline' : 'default'} onClick={() => all.mutate()} disabled={all.isPending}>
+          <Sparkles data-icon="inline-start" /> {waiting ? `Aggiungi le altre ${q.unprepared}` : `Prepara tutte (${q.unprepared})`}
+        </Button>
+      )}
+    </Card>
+  )
+}
+
 function ApplicationCard({ job }: { job: JobSummary }) {
   const move = useMove()
   const tailor = useTailor()
+  const spot = useQueueSpot(job.id)
   const { data: tasks } = useTasks()
   const task = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id && t.status === 'running')
-  const busy = tasks?.some((t) => t.kind === 'tailor' && t.status === 'running')
+  const last = tasks?.find((t) => t.kind === 'tailor' && t.jobId === job.id) // newest first
 
   let hint: React.ReactNode = null
   let actions: React.ReactNode = null
   switch (job.status) {
     case 'shortlisted':
-      if (task) {
+      if (task || spot === 'running') {
         hint = (
           <span className="flex items-center gap-1.5 text-primary">
             <Loader2 className="size-3.5 animate-spin" /> Claude sta preparando il pacchetto…
+          </span>
+        )
+      } else if (typeof spot === 'number') {
+        hint = (
+          <span className="flex items-center gap-1.5">
+            <Clock className="size-3.5" /> In coda{spot === 1 ? ': è la prossima' : ` · ${spot}ª`}
           </span>
         )
       } else if (!job.hasDescription) {
@@ -120,13 +167,26 @@ function ApplicationCard({ job }: { job: JobSummary }) {
           </span>
         )
         actions = <Button asChild variant="outline"><Link to={`/offerte/${job.id}`}>Apri</Link></Button>
+      } else if (last?.status === 'failed') {
+        hint = (
+          <span className="flex items-center gap-1.5 text-destructive">
+            <AlertTriangle className="size-3.5" /> Claude non è riuscito a finire il pacchetto
+          </span>
+        )
+        actions = (
+          <Button variant="outline" onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
+            <RotateCcw data-icon="inline-start" /> Riprova
+          </Button>
+        )
+      } else if (job.hasPackage) {
+        hint = 'Pacchetto già pronto: aprila per rileggerlo'
+        actions = <Button asChild variant="outline"><Link to={`/offerte/${job.id}`}>Apri</Link></Button>
       } else {
         actions = (
-          <Button onClick={() => tailor.mutate(job.id)} disabled={busy || tailor.isPending}>
+          <Button onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
             <Sparkles data-icon="inline-start" /> Prepara con Claude
           </Button>
         )
-        if (busy) hint = 'In coda: Claude prepara un pacchetto alla volta'
       }
       break
     case 'prepared':

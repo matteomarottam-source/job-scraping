@@ -99,7 +99,7 @@ def upsert(conn: sqlite3.Connection, job: Job, a: Assessment, seen_at: str | Non
         if conn.execute("SELECT 1 FROM jobs WHERE dup_key=? AND source!=?", (key, job.source)).fetchone():
             return "duplicate"
     values = dict(
-        company=job.company, company_category=job.company_category, title=job.title, url=job.url,
+        company=job.company, company_category=job.company_category or a.sector, title=job.title, url=job.url,
         apply_url=job.apply_url, locations=json.dumps(job.locations, ensure_ascii=False),
         countries=json.dumps(a.countries), tier=a.tier,
         remote=None if job.remote is None else int(job.remote), description=job.description,

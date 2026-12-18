@@ -40,6 +40,16 @@ describe('api', () => {
     expect((await app.request('http://localhost/api/jobs?status=drop')).status).toBe(400)
   })
 
+  it('filters by sector, with "passioni" = sport, music and film', async () => {
+    const { app, db } = setup()
+    db.exec("UPDATE jobs SET company_category='sports' WHERE id=1; UPDATE jobs SET company_category='film' WHERE id=3")
+    const passion = await (await app.request('http://localhost/api/jobs?status=all&sector=passioni')).json()
+    expect(passion.items.map((j: any) => j.id).sort()).toEqual([1, 3])
+    expect(passion.items.find((j: any) => j.id === 1).category).toBe('sports')
+    const film = await (await app.request('http://localhost/api/jobs?status=all&sector=film')).json()
+    expect(film.items.map((j: any) => j.id)).toEqual([3])
+  })
+
   it('changes status, logs events and counts the week', async () => {
     const { app } = setup()
     const res = await app.request('http://localhost/api/jobs/1', { method: 'PATCH', headers: H, body: JSON.stringify({ status: 'applied', notes: 'ok' }) })
@@ -99,6 +109,44 @@ describe('api', () => {
     expect((await noDesc.json()).error).toMatch(/testo dell'annuncio/)
     const noClaude = await app.request('http://localhost/api/jobs/1/tailor', { method: 'POST', headers: H })
     expect((await noClaude.json()).error).toMatch(/Claude Code/)
+  })
+})
+
+describe('automatic packages', () => {
+  it('prepares accepted offers one after another, and drops the ones taken back', async () => {
+    const started: number[] = []
+    const runner = new TaskRunner(root, {
+      collect: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      tailor: (id) => {
+        started.push(id)
+        return { cmd: process.execPath, args: ['-e', 'setTimeout(() => {}, 300)'], json: false }
+      },
+    })
+    const { app, db } = setup({ runner, claudeAvailable: () => true })
+    db.prepare("INSERT INTO jobs (source, source_id, company, title, description, status, keep, score, first_seen, last_seen) VALUES ('x', '5', 'Delta', 'AI Intern', 'desc', 'new', 1, 80, '2026-12-04', '2026-12-04')").run()
+    const move = (id: number, status: string) =>
+      app.request(`http://localhost/api/jobs/${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ status }) })
+    const state = async () => (await app.request('http://localhost/api/tailor/queue')).json()
+
+    await move(1, 'shortlisted')
+    await move(2, 'shortlisted') // no posting text: never queued
+    await move(3, 'shortlisted')
+    await move(5, 'shortlisted')
+    expect(await state()).toEqual({ running: 1, queue: [3, 5], unprepared: 0 })
+
+    await move(5, 'new') // taken back before its turn
+    expect((await state()).queue).toEqual([3])
+    await new Promise((r) => setTimeout(r, 1500))
+    expect(started).toEqual([1, 3])
+    expect(await state()).toEqual({ running: null, queue: [], unprepared: 2 })
+
+    const all = await (await app.request('http://localhost/api/tailor/all', { method: 'POST', headers: H })).json()
+    expect(all.running).toBe(1)
+    expect(all.queue).toEqual([3])
+    runner.cancel('tailor', 1)
+    await move(3, 'applied')
+    await new Promise((r) => setTimeout(r, 300))
+    expect(started).toEqual([1, 3, 1])
   })
 })
 

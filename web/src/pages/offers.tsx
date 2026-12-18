@@ -14,7 +14,7 @@ import { JobRow } from '@/components/job-row'
 import { Page, PageHeader } from '@/components/page'
 import { useMove } from '@/lib/actions'
 import { useJobs, type JobFilters } from '@/lib/api'
-import { LEVEL_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
+import { LEVEL_LABEL, SECTOR_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
 
 const PAGE = 50
 const ANY = 'any'
@@ -34,12 +34,13 @@ export function OffersPage() {
     track: params.get('area') ?? '',
     level: params.get('livello') ?? '',
     tier: params.get('zona') ?? '',
+    sector: params.get('settore') ?? '',
     sort: params.get('ordina') ?? 'score',
     limit,
   }
   const { data, isLoading, isFetching } = useJobs(filters)
   const items = useMemo(() => data?.items ?? [], [data])
-  const active = ['area', 'livello', 'zona', 'q'].filter((k) => params.get(k)).length
+  const active = ['settore', 'area', 'livello', 'zona', 'q'].filter((k) => params.get(k)).length
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -121,6 +122,7 @@ export function OffersPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />
+          <Filter label="Settore" value={params.get('settore')} onChange={(v) => setParam('settore', v)} options={SECTOR_LABEL} all="Tutti" />
           <Filter label="Area" value={params.get('area')} onChange={(v) => setParam('area', v)} options={TRACK_LABEL} />
           <Filter label="Livello" value={params.get('livello')} onChange={(v) => setParam('livello', v)} options={LEVEL_LABEL} />
           <Filter label="Zona" value={params.get('zona')} onChange={(v) => setParam('zona', v)} options={TIER_LABEL} />
@@ -218,8 +220,9 @@ export function OffersPage() {
   )
 }
 
-function Filter({ label, value, onChange, options }: {
+function Filter({ label, value, onChange, options, all = 'Tutte' }: {
   label: string
+  all?: string
   value: string | null
   onChange: (v: string) => void
   options: Record<string, string>
@@ -231,7 +234,7 @@ function Filter({ label, value, onChange, options }: {
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={ANY}>Tutte</SelectItem>
+        <SelectItem value={ANY}>{all}</SelectItem>
         {Object.entries(options).map(([k, v]) => (
           <SelectItem key={k} value={k}>{v}</SelectItem>
         ))}

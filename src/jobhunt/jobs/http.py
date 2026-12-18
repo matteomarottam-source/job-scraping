@@ -36,16 +36,16 @@ def _throttle(host: str) -> None:
         time.sleep(slot - now)
 
 
-def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3):
+def _get(url: str, params: dict | None, timeout: float, retries: int, accept: str) -> bytes:
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
     host = urllib.parse.urlsplit(url).netloc
     for attempt in range(retries + 1):
         _throttle(host)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
-                return json.loads(resp.read().decode("utf-8"))
+                return resp.read()
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and attempt < retries:
                 retry_after = e.headers.get("Retry-After", "")
@@ -53,9 +53,21 @@ def get_json(url: str, params: dict | None = None, timeout: float = 30, retries:
                 time.sleep(min(wait, 60) + random.random())
                 continue
             raise FetchError(url, e.code) from None
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
+        except (urllib.error.URLError, TimeoutError) as e:
             if attempt < retries:
                 time.sleep(2 ** (attempt + 1) + random.random())
                 continue
             raise FetchError(url, None, type(e).__name__) from None
-    raise FetchError(url)  # unreachable
+    raise FetchError(url)
+
+
+def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3):
+    raw = _get(url, params, timeout, retries, "application/json")
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise FetchError(url, None, "not JSON") from None
+
+
+def get_text(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3) -> str:
+    return _get(url, params, timeout, retries, "application/rss+xml, application/xml, text/xml, */*").decode("utf-8", "replace")

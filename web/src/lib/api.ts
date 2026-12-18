@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type {
-  JobDetail, JobList, Overview, PackageText, PublicTask, Status,
+  JobDetail, JobList, Overview, PackageText, PublicTask, Status, TailorQueue,
 } from '@shared/types'
 
 export class ApiError extends Error {}
@@ -29,6 +29,7 @@ export interface JobFilters {
   track?: string
   tier?: string
   level?: string
+  sector?: string
   min_score?: number
   limit?: number
   offset?: number
@@ -119,12 +120,46 @@ export function useSaveDescription(id: number) {
   })
 }
 
+export const useTailorQueue = () =>
+  useQuery({
+    queryKey: ['tailorQueue'],
+    queryFn: () => request<TailorQueue>('/api/tailor/queue'),
+    refetchInterval: (q) => (q.state.data?.running || q.state.data?.queue.length ? 3_000 : 20_000),
+  })
+
+/** Where an offer stands in Claude's queue: preparing now, waiting (1 = next), or not queued. */
+export function useQueueSpot(id: number): 'running' | number | null {
+  const { data } = useTailorQueue()
+  if (data?.running === id) return 'running'
+  const i = data?.queue.indexOf(id) ?? -1
+  return i >= 0 ? i + 1 : null
+}
+
 export function useTailor() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: (id: number) => request<PublicTask>(`/api/jobs/${id}/tailor`, { method: 'POST' }),
-    onSuccess: () => {
-      toast.success('Claude ha iniziato a preparare il pacchetto', { description: 'Ci vogliono alcuni minuti. Puoi continuare a usare l’app.' })
+    mutationFn: (id: number) => request<TailorQueue>(`/api/jobs/${id}/tailor`, { method: 'POST' }),
+    onSuccess: (q, id) => {
+      if (q.running === id) {
+        toast.success('Claude ha iniziato a preparare il pacchetto', { description: 'Ci vogliono alcuni minuti. Puoi continuare a usare l’app.' })
+      } else {
+        toast.success('Messa in coda', { description: 'Claude la prepara appena finisce quelle prima.' })
+      }
+      invalidate()
+    },
+    onError: (e) => toast.error(e.message),
+  })
+}
+
+export function useTailorAll() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: () => request<TailorQueue>('/api/tailor/all', { method: 'POST', body: '{}' }),
+    onSuccess: (q) => {
+      const n = q.queue.length + (q.running ? 1 : 0)
+      toast.success(`Claude prepara ${n} ${n === 1 ? 'pacchetto' : 'pacchetti'}, uno alla volta`, {
+        description: 'Vanno da soli: li trovi in “Pronte da inviare” man mano che finiscono.',
+      })
       invalidate()
     },
     onError: (e) => toast.error(e.message),

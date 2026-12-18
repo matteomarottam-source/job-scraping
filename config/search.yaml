@@ -29,3 +29,30 @@ jobspy:
     - {location: Finland, country_indeed: finland}
     - {location: Norway, country_indeed: norway}
     - {location: United Kingdom, country_indeed: uk}
+
+  # Ricerche dedicate ai settori che ami. Girano a parte: `per_run` a ogni raccolta, a rotazione.
+  # "Europe" vale solo per LinkedIn (Indeed vuole un paese). I risultati prendono il settore
+  # della ricerca, così in dashboard li trovi col filtro "Settore" e hanno +10 di punteggio.
+  sectors:
+    per_run: 4
+    locations:
+      - {location: Europe}
+    sports:
+      - sports data scientist
+      - football data analyst
+      - sports analytics intern
+      - football data science
+      - sports machine learning
+      - sports technology intern
+    music:
+      - music data scientist
+      - music machine learning
+      - music AI
+      - audio machine learning intern
+      - music streaming data analyst
+    film:
+      - media data science intern
+      - film AI
+      - video generation machine learning
+      - streaming data scientist
+      - entertainment data analyst

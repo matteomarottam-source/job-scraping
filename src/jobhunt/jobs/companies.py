@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-ATS_NAMES = ("greenhouse", "lever", "ashby", "workable", "smartrecruiters")
+ATS_NAMES = ("greenhouse", "lever", "ashby", "workable", "smartrecruiters", "teamtailor")
 
 
 @dataclass

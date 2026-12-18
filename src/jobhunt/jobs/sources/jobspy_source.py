@@ -15,16 +15,33 @@ from dataclasses import dataclass
 from ..models import Job
 
 
+SECTORS = ("sports", "music", "film")
+
+
 @dataclass
 class Query:
     term: str
     location: str
     country_indeed: str
+    category: str = ""   # set for sector searches: results get this company category
 
 
 def build_queries(cfg: dict) -> list[Query]:
     return [Query(term, loc["location"], loc.get("country_indeed", ""))
             for loc in cfg.get("locations", []) for term in cfg.get("terms", [])]
+
+
+def build_sector_queries(cfg: dict) -> list[Query]:
+    """The `sectors:` block: searches for the industries the user loves, interleaved by sector."""
+    sec = cfg.get("sectors") or {}
+    per_sector = [[(term, sector) for term in sec.get(sector, [])] for sector in SECTORS]
+    interleaved = [pair for group in zip(*per_sector) for pair in group]
+    longest = max((len(g) for g in per_sector), default=0)
+    shortest = min((len(g) for g in per_sector), default=0)
+    for group in per_sector:  # the tails zip() left out
+        interleaved += group[shortest:longest]
+    return [Query(term, loc["location"], loc.get("country_indeed", ""), sector)
+            for term, sector in interleaved for loc in sec.get("locations", [])]
 
 
 def _clean(value) -> str:
@@ -75,5 +92,5 @@ def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
                 remote=bool(remote) if isinstance(remote, bool) else None,
                 description=_clean(r.get("description")), employment_type=_clean(r.get("job_type")),
                 level_hint=_clean(r.get("job_level")).lower().replace(" ", "_"),
-                posted_at=_clean(r.get("date_posted"))[:10],
+                posted_at=_clean(r.get("date_posted"))[:10], company_category=q.category,
             )

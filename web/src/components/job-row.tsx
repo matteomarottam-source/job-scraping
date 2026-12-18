@@ -4,7 +4,7 @@ import type { JobSummary } from '@shared/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { CompanyMark, ScoreBadge } from '@/components/job-bits'
+import { CompanyMark, ScoreBadge, SectorTag } from '@/components/job-bits'
 import { LEVEL_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -37,8 +37,9 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
         >
           {job.title}
         </Link>
-        <p className="mt-0.5 truncate text-sm text-muted-foreground">
-          {job.company} · {place(job.location, job.countries)}
+        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
+          <SectorTag sector={job.category} />
+          <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
         </p>
       </div>
       <div className="hidden shrink-0 items-center gap-2 md:flex">

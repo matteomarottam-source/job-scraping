@@ -10,10 +10,12 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import {
   PIPELINE, STATUSES,
-  type JobDetail, type JobSummary, type Overview, type PackageFiles, type Status,
+  type JobDetail, type JobSummary, type Overview, type PackageFiles, type Status, type TailorQueue,
 } from '../shared/types.ts'
 import { splitSections } from './sections.ts'
 import { TaskRunner, publicTask } from './tasks.ts'
+
+const PASSION_SECTORS = ['sports', 'music', 'film']
 
 export const WEEKLY_TARGET: [number, number] = [15, 20]
 const PDF_SUFFIX = { cv: '_CV.pdf', letter: '_Cover_Letter.pdf' } as const
@@ -102,6 +104,7 @@ export function createApp(opts: AppOptions) {
       id: r.id, title: r.title, company: r.company, score: r.score ?? 0, level: r.level, track: r.track,
       tier: r.tier, countries: json(r.countries, []), location: locations[0] ?? '', postedAt: r.posted_at,
       firstSeen: r.first_seen, statusAt: r.status_at ?? null, status: r.status, flags: json(r.flags, []), source: r.source,
+      category: r.company_category ?? '',
       active: !!r.active, hasDescription: !!r.description, hasPackage: packageDir(r.id) !== null,
     }
   }
@@ -119,12 +122,58 @@ export function createApp(opts: AppOptions) {
       ...summary(r),
       url: r.url ?? '', applyUrl: r.apply_url ?? '', locations: json(r.locations, []),
       description: r.description ?? '', reasons: json(r.reasons, []), notes: r.notes ?? '',
-      department: r.department ?? '', category: r.company_category ?? '',
+      department: r.department ?? '',
       package: { dir, files: packageFiles(dir) },
       events: all('SELECT status, at FROM events WHERE job_id=? ORDER BY at', id) as JobDetail['events'],
       tailoring: !!runner.running('tailor', id),
     }
   }
+
+  // ------------------------------------------------------------------ automatic /tailor queue
+  // Every offer moved into "Da preparare" (with its posting text and no package yet) waits here;
+  // Claude prepares one package at a time and starts the next one as soon as the previous ends.
+  const queue: number[] = []
+  const waiting = (id: number) => {
+    const r = one('SELECT status, description FROM jobs WHERE id=?', id)
+    return !!r && r.status === 'shortlisted' && !!r.description
+  }
+  const pump = () => {
+    if (runner.running('tailor') || !claudeAvailable()) return
+    while (queue.length) {
+      const id = queue.shift()!
+      if (waiting(id)) {
+        runner.startTailor(id)
+        return
+      }
+    }
+  }
+  const enqueue = (ids: number[]) => {
+    for (const id of ids) {
+      if (!queue.includes(id) && !runner.running('tailor', id)) queue.push(id)
+    }
+    pump()
+  }
+  const unqueue = (id: number) => {
+    const i = queue.indexOf(id)
+    if (i >= 0) queue.splice(i, 1)
+    runner.cancel('tailor', id)
+  }
+  const prev = runner.onFinish
+  runner.onFinish = (t) => {
+    prev?.(t)
+    if (t.kind === 'tailor') pump()
+  }
+  /** Offers in "Da preparare" that could be prepared automatically: posting text, no package, not queued. */
+  const unprepared = () =>
+    all("SELECT id, description FROM jobs WHERE status='shortlisted' AND active=1 ORDER BY score DESC")
+      .filter((r) => r.description && !packageDir(r.id) && !queue.includes(r.id) && !runner.running('tailor', r.id))
+      .map((r) => r.id as number)
+
+  const queueState = (): TailorQueue => ({
+    running: runner.running('tailor')?.jobId ?? null,
+    queue: [...queue],
+    unprepared: unprepared().length,
+  })
 
   const jobId = (raw: string) => {
     const id = Number(raw)
@@ -191,6 +240,12 @@ export function createApp(opts: AppOptions) {
         params.push(q[col])
       }
     }
+    if (q.sector) {
+      // "passioni" = the three industries the user loves; otherwise one company category
+      const sectors = q.sector === 'passioni' ? PASSION_SECTORS : [q.sector]
+      where.push(`company_category IN (${sectors.map(() => '?').join(',')})`)
+      params.push(...sectors)
+    }
     for (const word of (q.q ?? '').split(/\s+/).filter(Boolean)) {
       where.push('(title LIKE ? OR company LIKE ? OR locations LIKE ?)')
       params.push(`%${word}%`, `%${word}%`, `%${word}%`)
@@ -222,6 +277,9 @@ export function createApp(opts: AppOptions) {
       if (body.status !== r.status) {
         db.prepare('UPDATE jobs SET status=? WHERE id=?').run(body.status, id)
         db.prepare('INSERT INTO events (job_id, status, at) VALUES (?, ?, ?)').run(id, body.status, nowIso())
+        if (body.status === 'shortlisted') {
+          if (r.description && !packageDir(id)) enqueue([id])
+        } else if (r.status === 'shortlisted') unqueue(id)
       }
     }
     if (typeof body.notes === 'string') db.prepare('UPDATE jobs SET notes=? WHERE id=?').run(body.notes, id)
@@ -235,6 +293,7 @@ export function createApp(opts: AppOptions) {
     const clean = String(text ?? '').trim()
     if (clean.length < 80) throw new HTTPException(400, { message: "Incolla il testo completo dell'annuncio" })
     await describe(id, clean)
+    if (rowOr404(id).status === 'shortlisted' && !packageDir(id)) enqueue([id]) // it was only waiting for the text
     return c.json(detail(id))
   })
 
@@ -277,10 +336,20 @@ export function createApp(opts: AppOptions) {
       throw new HTTPException(400, { message: "Manca il testo dell'annuncio: incollalo prima di preparare il pacchetto" })
     }
     if (!claudeAvailable()) throw new HTTPException(400, { message: "Claude Code non trovato: installa la CLI 'claude'" })
-    const busy = runner.running('tailor')
-    if (busy) throw new HTTPException(409, { message: `È già in corso: ${busy.label}` })
-    return c.json(publicTask(runner.startTailor(id)))
+    if (runner.running('tailor', id)) throw new HTTPException(409, { message: 'Claude sta già preparando questo pacchetto' })
+    if (!queue.includes(id)) queue.push(id) // asked by hand: prepare it even if a package already exists
+    pump()
+    return c.json(queueState())
   })
+
+  // Puts every offer of "Da preparare" that has no package yet in the queue.
+  app.post('/api/tailor/all', (c) => {
+    if (!claudeAvailable()) throw new HTTPException(400, { message: "Claude Code non trovato: installa la CLI 'claude'" })
+    enqueue(unprepared())
+    return c.json(queueState())
+  })
+
+  app.get('/api/tailor/queue', (c) => c.json(queueState()))
 
   app.post('/api/collect', (c) => {
     if (runner.running('collect')) throw new HTTPException(409, { message: 'Una raccolta è già in corso' })

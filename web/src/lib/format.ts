@@ -19,6 +19,15 @@ export const TRACK_LABEL: Record<Track, string> = {
   swe: 'Software',
 }
 
+export const SECTOR_LABEL: Record<string, string> = {
+  passioni: 'Sport, musica e cinema',
+  sports: 'Sport e calcio',
+  music: 'Musica e audio',
+  film: 'Cinema e video',
+  gaming: 'Videogiochi',
+  ai_lab: 'Laboratori AI',
+}
+
 export const LEVEL_LABEL: Record<Level, string> = {
   internship: 'Tirocinio',
   graduate: 'Graduate',
