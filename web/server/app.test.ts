@@ -1,0 +1,137 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from './app.ts'
+import { splitSections, unwrap } from './sections.ts'
+import { TaskRunner, describeEvent } from './tasks.ts'
+
+let root: string
+const H = { 'x-jobhunt': '1', 'content-type': 'application/json' }
+
+function setup(extra: Partial<Parameters<typeof createApp>[0]> = {}) {
+  const made = createApp({ root, claudeAvailable: () => false, openFolder: () => {}, ...extra })
+  const ins = made.db.prepare(`INSERT INTO jobs (source, source_id, company, title, url, locations, countries, tier,
+    description, level, track, score, keep, reasons, flags, status, first_seen, last_seen, active)
+    VALUES ('greenhouse', ?, ?, ?, 'https://x', ?, ?, ?, ?, ?, ?, ?, 1, '["+30 tirocinio"]', '[]', ?, ?, ?, ?)`)
+  ins.run('1', 'Acme', 'AI Engineer Intern', '["Berlin"]', '["DE"]', 'A', 'desc', 'internship', 'ai_eng', 90, 'new', '2026-12-01', '2026-12-01', 1)
+  ins.run('2', 'Beta', 'Data Analyst', '["Paris"]', '["FR"]', 'A', '', 'graduate', 'data', 60, 'new', '2026-12-02', '2026-12-02', 1)
+  ins.run('3', 'Gamma', 'ML Intern', '["Oslo"]', '["NO"]', 'B', 'desc', 'internship', 'ai_eng', 75, 'applied', '2026-12-03', '2026-12-03', 1)
+  ins.run('4', 'Old', 'Closed role', '["Rome"]', '["IT"]', 'IT', 'desc', 'internship', 'ai_eng', 99, 'new', '2026-12-03', '2026-12-03', 0)
+  return made
+}
+
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'jobhunt-'))
+})
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
+
+describe('api', () => {
+  it('lists and filters jobs', async () => {
+    const { app } = setup()
+    const all = await (await app.request('http://localhost/api/jobs?status=new')).json()
+    expect(all.total).toBe(2) // closed posting hidden
+    expect(all.items[0].company).toBe('Acme')
+    const q = await (await app.request('http://localhost/api/jobs?status=all&q=oslo')).json()
+    expect(q.items.map((j: any) => j.company)).toEqual(['Gamma'])
+    const min = await (await app.request('http://localhost/api/jobs?status=new,applied&min_score=70')).json()
+    expect(min.total).toBe(2)
+    expect((await app.request('http://localhost/api/jobs?sort=evil')).status).toBe(400)
+    expect((await app.request('http://localhost/api/jobs?status=drop')).status).toBe(400)
+  })
+
+  it('changes status, logs events and counts the week', async () => {
+    const { app } = setup()
+    const res = await app.request('http://localhost/api/jobs/1', { method: 'PATCH', headers: H, body: JSON.stringify({ status: 'applied', notes: 'ok' }) })
+    const job = await res.json()
+    expect(job.status).toBe('applied')
+    expect(job.notes).toBe('ok')
+    expect(job.events).toHaveLength(1)
+    const ov = await (await app.request('http://localhost/api/overview')).json()
+    expect(ov.appliedWeek).toBe(1)
+    expect(ov.byStatus.applied).toBe(2)
+    expect(ov.top.map((j: any) => j.id)).toEqual([2])
+    const bad = await app.request('http://localhost/api/jobs/1', { method: 'PATCH', headers: H, body: JSON.stringify({ status: 'nope' }) })
+    expect(bad.status).toBe(400)
+  })
+
+  it('refuses foreign hosts and writes without the header', async () => {
+    const { app } = setup()
+    expect((await app.request('http://evil.com/api/jobs')).status).toBe(403)
+    const res = await app.request('http://localhost/api/jobs/1', { method: 'PATCH', body: JSON.stringify({ status: 'ignored' }) })
+    expect(res.status).toBe(403)
+    expect((await app.request('http://localhost/api/collect', { method: 'POST' })).status).toBe(403)
+  })
+
+  it('serves package files and blocks traversal', async () => {
+    const { app } = setup()
+    const dir = path.join(root, 'output', 'candidature', '1_Acme_AI')
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(path.join(dir, 'answers.md'), '# A\n\n## Why us?\nBecause\nyou are great.\n> nota\n')
+    fs.writeFileSync(path.join(dir, 'Me_CV.pdf'), '%PDF-1.4')
+    const job = await (await app.request('http://localhost/api/jobs/1')).json()
+    expect(job.package.files).toEqual({ cv: 'Me_CV.pdf', answers: 'answers.md' })
+    expect(job.hasPackage).toBe(true)
+    const t = await (await app.request('http://localhost/api/jobs/1/text/answers')).json()
+    expect(t.sections).toEqual([{ title: 'Why us?', text: 'Because you are great.', note: 'nota' }])
+    const pdf = await app.request('http://localhost/api/jobs/1/pdf/cv')
+    expect(pdf.headers.get('content-type')).toBe('application/pdf')
+    expect((await app.request('http://localhost/api/jobs/1/text/..%2F..%2Fsecret')).status).toBe(404)
+    expect((await app.request('http://localhost/api/jobs/1/pdf/report')).status).toBe(404)
+    expect((await app.request('http://localhost/api/jobs/2/text/report')).status).toBe(404)
+  })
+
+  it('saves a pasted description through the CLI', async () => {
+    const calls: [number, string][] = []
+    const { app } = setup({ describe: async (id, text) => void calls.push([id, text]) })
+    const short = await app.request('http://localhost/api/jobs/2/description', { method: 'PUT', headers: H, body: JSON.stringify({ text: 'corto' }) })
+    expect(short.status).toBe(400)
+    const text = 'x'.repeat(100)
+    const ok = await app.request('http://localhost/api/jobs/2/description', { method: 'PUT', headers: H, body: JSON.stringify({ text }) })
+    expect(ok.status).toBe(200)
+    expect(calls).toEqual([[2, text]])
+  })
+
+  it('refuses /tailor without description or claude', async () => {
+    const { app } = setup()
+    const noDesc = await app.request('http://localhost/api/jobs/2/tailor', { method: 'POST', headers: H })
+    expect(noDesc.status).toBe(400)
+    expect((await noDesc.json()).error).toMatch(/testo dell'annuncio/)
+    const noClaude = await app.request('http://localhost/api/jobs/1/tailor', { method: 'POST', headers: H })
+    expect((await noClaude.json()).error).toMatch(/Claude Code/)
+  })
+})
+
+describe('tasks', () => {
+  it('runs a command and records its output', async () => {
+    const runner = new TaskRunner(root, {
+      collect: () => ({ cmd: process.execPath, args: ['-e', 'console.log("uno"); console.log("due")'], json: false }),
+      tailor: () => ({ cmd: 'definitely-not-a-binary', args: [], json: true }),
+    })
+    const t = runner.startCollect()
+    const f = runner.startTailor(5)
+    await new Promise((r) => setTimeout(r, 800))
+    expect(t.status).toBe('done')
+    expect(t.lines).toEqual(['uno', 'due'])
+    expect(f.status).toBe('failed')
+    expect(f.lines[0]).toMatch(/Comando non trovato/)
+  })
+
+  it('describes claude stream events', () => {
+    expect(describeEvent('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"a.md"}}]}}'))
+      .toEqual(['→ Read: a.md'])
+    expect(describeEvent('{"type":"result","is_error":false,"num_turns":3}')).toEqual(['✓ Finito', '3 passaggi'])
+    expect(describeEvent('plain')).toEqual(['plain'])
+  })
+})
+
+describe('sections', () => {
+  it('joins wrapped lines and keeps lists', () => {
+    expect(unwrap(['first line', 'continues', '', '- item one', '  more', '- item two'])).toBe(
+      'first line continues\n\n- item one more\n- item two')
+    expect(splitSections('intro\n## A\ntext\n## B\n> only a note\n')).toEqual([
+      { title: 'A', text: 'text', note: '' },
+      { title: 'B', text: '', note: 'only a note' },
+    ])
+  })
+})

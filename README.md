@@ -6,7 +6,8 @@ one: CV, cover letter, ready-to-paste form answers, outreach messages and a fit 
 everything yourself.
 
 The writing runs on a [Claude Code](https://claude.com/claude-code) subscription through a project skill,
-`/tailor`. It needs no API key. Everything else is local Python: a SQLite database, rule-based scoring and LaTeX.
+`/tailor`. It needs no API key. Everything else is local: a Python engine (collection, rule-based scoring, LaTeX)
+on a SQLite database, and a TypeScript app (React, Tailwind, shadcn/ui, Hono) to use it day to day.
 
 ## What it does
 
@@ -14,19 +15,19 @@ The writing runs on a [Claude Code](https://claude.com/claude-code) subscription
 |---|---|
 | **Collect** | Public job-board APIs of ~100 companies (Greenhouse, Lever, Ashby, Workable, SmartRecruiters), plus LinkedIn and Indeed through [JobSpy](https://github.com/speedyapply/JobSpy) as a guest, never logged in, at low volume. |
 | **Score** | Transparent rules (no LLM): seniority, role type, location, skills in the text, language requirements, duration, start date, visa, unpaid. Every point has a written reason. |
-| **Track** | A local dashboard with a pipeline from new to shortlisted, prepared, applied, interview and offer, plus notes and a weekly application target. |
+| **Track** | A local app: today's next steps, an inbox of offers to triage, and the application pipeline (to prepare, ready to send, sent, interview, outcome) with notes and a weekly target. |
 | **Tailor** | The `/tailor` skill writes a one-page CV, a cover letter, form answers, outreach messages and a fit report for one posting. |
 | **Stay honest** | Every CV bullet comes from a master profile that you write. The builder rejects unknown ids, invented numbers, skills that are not in the profile, and numbers marked confidential. |
 
 ## Getting started
 
-Requirements: [uv](https://docs.astral.sh/uv/) and a LaTeX distribution with `pdflatex` (MacTeX or BasicTeX).
-Claude Code is needed only for `/tailor`.
+Requirements: [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) 22.13 or newer and a LaTeX
+distribution with `pdflatex` (MacTeX or BasicTeX). Claude Code is needed only for `/tailor`.
 
 ```bash
 git clone https://github.com/matteomarottam-source/job-scraping.git
 cd job-scraping
-uv sync --extra jobspy
+npm run setup        # installs the app (web/) and the Python engine
 ```
 
 Write your master profile. The example uses a fictional person; copy it and replace everything:
@@ -38,36 +39,38 @@ cp cv/example/profiles/example.yaml cv/master/profiles/ai_eng.yaml
 uv run jobhunt-cv build cv/master/profiles/ai_eng.yaml
 ```
 
-Then collect postings and open the dashboard:
+Then open the app:
 
 ```bash
-uv run jobhunt-jobs collect
-uv run jobhunt
+npm start
 ```
 
-The dashboard opens at http://127.0.0.1:8765. It listens on your machine only.
+It opens at http://127.0.0.1:8765 and listens on your machine only. Press *Cerca nuove offerte* for the first
+collection (about 10 minutes).
 
 ## Daily use
 
-1. **Collect**, once or twice a week: the *Raccogli offerte* button, or `uv run jobhunt-jobs collect`.
-2. **Triage** the list. Use the arrow keys to move, `S` to shortlist and `X` to dismiss. A LinkedIn posting
-   arrives without its description, so paste the text in to get a full score.
-3. **Prepare** a package: *Prepara pacchetto con Claude* in the dashboard, or `/tailor <id>` in Claude Code.
-4. **Review** the CV and the letter in the dashboard. Copy each answer and message, then apply on the
-   company's site.
-5. **Mark the posting as sent.** The header shows applications sent in the last 7 days against the
-   weekly target.
+The *Oggi* page always says what to do next.
+
+1. **Collect**, once or twice a week: *Cerca nuove offerte*.
+2. **Triage** in *Offerte*: ✓ if it interests you, ✗ if not (keys `S` and `X`, arrows to move, every change
+   can be undone). A LinkedIn posting arrives without its description: open it and paste the text.
+3. **Prepare** in *Candidature*: *Prepara con Claude* (or `/tailor <id>` in Claude Code). It takes 3–5 minutes.
+4. **Review and send**: read the CV and the letter, copy the ready answers into the company's form, then press
+   *Ho inviato*. If the analysis found a blocker, it is shown before you send.
+5. **Follow up**: mark interviews and outcomes. The sidebar counts applications sent this week.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `uv run jobhunt` | Dashboard (`--port`, `--no-browser`) |
+| `npm start` | Build and open the app (`npm run dev` while changing the UI) |
 | `uv run jobhunt-jobs collect` | Fetch postings (`--only ats` or `--only jobspy`) |
 | `uv run jobhunt-jobs list --min-score 70` | Best matches in the terminal |
 | `uv run jobhunt-jobs show <id>` | One posting with its score reasons |
 | `uv run jobhunt-jobs set <id> applied` | Change status (`new` `shortlisted` `prepared` `applied` `interview` `offer` `rejected` `ignored`) |
 | `uv run jobhunt-jobs prepare <id>` | Create the application folder (used by `/tailor`) |
+| `pbpaste \| uv run jobhunt-jobs describe <id>` | Save a posting's description and rescore it |
 | `uv run jobhunt-jobs discover <slug>` | Find which public ATS a company uses |
 | `uv run jobhunt-jobs export offers.csv` | CSV export |
 | `uv run jobhunt-cv build <spec.yaml>` | Build a CV from a selection spec |
@@ -83,8 +86,8 @@ cv/example/               a fictional master profile to start from
 cv/templates/             LaTeX templates for the CV and the cover letter
 src/jobhunt/jobs/         collection, scoring, SQLite
 src/jobhunt/cv/           grounded CV builder, cover letter, grounding check
-src/jobhunt/app/          dashboard (FastAPI + vanilla JS)
-design-system/jobhunt/    dashboard design system (generated with UI UX Pro Max)
+web/                      the app: React + Tailwind + shadcn/ui (src/), Hono API on SQLite (server/)
+design-system/jobhunt/    design system (generated with UI UX Pro Max)
 .claude/skills/tailor/    the /tailor skill
 ```
 
@@ -101,5 +104,5 @@ Personal data never enters the repository. `cv/master/`, `data/` and `output/` a
 ## Tests
 
 ```bash
-uv run pytest
+npm test             # app (Vitest) and engine (pytest)
 ```

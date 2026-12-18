@@ -1,0 +1,70 @@
+import type { Level, Status, Track } from '@shared/types'
+
+export const STATUS_LABEL: Record<Status, string> = {
+  new: 'Da valutare',
+  shortlisted: 'Da preparare',
+  prepared: 'Pronta da inviare',
+  applied: 'Inviata',
+  interview: 'Colloquio',
+  offer: 'Offerta',
+  rejected: 'Rifiutata',
+  ignored: 'Scartata',
+}
+
+export const TRACK_LABEL: Record<Track, string> = {
+  ai_eng: 'AI Engineering',
+  ai_product: 'AI Product',
+  data: 'Data & ML',
+  product: 'Product',
+  swe: 'Software',
+}
+
+export const LEVEL_LABEL: Record<Level, string> = {
+  internship: 'Tirocinio',
+  graduate: 'Graduate',
+  unknown: 'Junior',
+}
+
+export const TIER_LABEL: Record<string, string> = {
+  A: 'UE, Svizzera, Norvegia',
+  B: 'Regno Unito',
+  C: 'Fuori Europa',
+  IT: 'Italia',
+  '?': 'Sede non chiara',
+}
+
+const regions = new Intl.DisplayNames(['it'], { type: 'region' })
+export const countryName = (iso: string) => {
+  try {
+    return regions.of(iso) ?? iso
+  } catch {
+    return iso
+  }
+}
+
+export function place(location: string, countries: string[]) {
+  if (location) return location
+  return countries.map(countryName).join(', ') || 'Sede non indicata'
+}
+
+const rtf = new Intl.RelativeTimeFormat('it', { numeric: 'auto' })
+export function ago(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const t = Date.parse(iso.length === 10 ? `${iso}T12:00:00Z` : iso)
+  if (Number.isNaN(t)) return ''
+  const sec = (t - Date.now()) / 1000
+  const abs = Math.abs(sec)
+  if (abs < 3600) return rtf.format(Math.round(sec / 60), 'minute')
+  if (abs < 86400) return rtf.format(Math.round(sec / 3600), 'hour')
+  if (abs < 86400 * 30) return rtf.format(Math.round(sec / 86400), 'day')
+  return rtf.format(Math.round(sec / (86400 * 30)), 'month')
+}
+
+export function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString('it-IT', { day: 'numeric', month: 'short' })
+}
+
+export function greeting() {
+  const h = new Date().getHours()
+  return h < 13 ? 'Buongiorno' : h < 18 ? 'Buon pomeriggio' : 'Buonasera'
+}

@@ -1,0 +1,168 @@
+import { ArrowRight, FileCheck2, ListChecks, Send, Sparkles } from 'lucide-react'
+import { Link } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
+import { CollectButton } from '@/components/collect-button'
+import { JobRow } from '@/components/job-row'
+import { Page, PageHeader, SectionTitle } from '@/components/page'
+import { useMove } from '@/lib/actions'
+import { useOverview } from '@/lib/api'
+import { greeting } from '@/lib/format'
+
+export function HomePage() {
+  const { data, isLoading } = useOverview()
+  const move = useMove()
+  const day = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+  const today = day.charAt(0).toUpperCase() + day.slice(1)
+
+  if (isLoading || !data) {
+    return (
+      <Page>
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="mt-8 h-36 w-full" />
+        <div className="mt-6 grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}
+        </div>
+      </Page>
+    )
+  }
+
+  const [target, stretch] = data.weeklyTarget
+  const done = data.appliedWeek
+  const left = Math.max(0, target - done)
+  const s = data.byStatus
+
+  const steps = [
+    {
+      n: 1, icon: ListChecks, title: 'Valuta le offerte', count: data.newTop,
+      text: data.newTop === 1 ? 'nuova offerta molto compatibile' : 'nuove offerte molto compatibili',
+      hint: 'Scegli quelle che ti interessano: bastano pochi secondi l’una.',
+      to: '/offerte', cta: 'Inizia a valutare',
+    },
+    {
+      n: 2, icon: Sparkles, title: 'Prepara i pacchetti', count: s.shortlisted,
+      text: s.shortlisted === 1 ? 'offerta da preparare' : 'offerte da preparare',
+      hint: 'Claude scrive CV, lettera e risposte su misura.',
+      to: '/candidature?fase=shortlisted', cta: 'Prepara',
+    },
+    {
+      n: 3, icon: Send, title: 'Invia', count: s.prepared,
+      text: s.prepared === 1 ? 'pacchetto pronto' : 'pacchetti pronti',
+      hint: 'Rileggi, candidati sul sito e segna come inviata.',
+      to: '/candidature?fase=prepared', cta: 'Rivedi e invia',
+    },
+  ]
+  const next = steps.find((st) => st.count > 0)?.n ?? 1
+
+  return (
+    <Page>
+      <PageHeader
+        title={greeting()}
+        description={today}
+        actions={<CollectButton />}
+      />
+
+      <Card className="overflow-hidden">
+        <CardContent className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
+          <div className="flex-1">
+            <p className="text-sm font-medium text-muted-foreground">Obiettivo della settimana</p>
+            <p className="mt-2 text-4xl font-semibold tracking-tight">
+              <span className="tabular">{done}</span>
+              <span className="text-muted-foreground"> / {target} candidature</span>
+            </p>
+            <Progress value={Math.min(100, (done / target) * 100)} className="mt-4 h-2.5" />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {left > 0
+                ? `Ne mancano ${left}. Il ritmo giusto è 3 al giorno, con un massimo di ${stretch} a settimana.`
+                : 'Obiettivo raggiunto: ottimo lavoro! Ora segui le risposte in Candidature.'}
+            </p>
+          </div>
+          <div className="grid grid-cols-3 gap-3 sm:w-72">
+            <Stat label="Inviate" value={s.applied} />
+            <Stat label="Colloqui" value={s.interview} />
+            <Stat label="Offerte" value={s.offer} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="mt-10">
+        <SectionTitle>Cosa fare adesso</SectionTitle>
+        <ol className="grid gap-4 md:grid-cols-3">
+          {steps.map((st) => (
+            <li key={st.n}>
+              <Card
+                data-next={st.n === next || undefined}
+                className="h-full transition-shadow data-[next]:ring-2 data-[next]:ring-primary/40"
+              >
+                <CardContent className="flex h-full flex-col p-5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                      <st.icon className="size-4.5" />
+                    </span>
+                    <span className="text-sm font-semibold">
+                      {st.n}. {st.title}
+                    </span>
+                  </div>
+                  <p className="mt-4 flex items-baseline gap-2">
+                    <span className="tabular text-3xl font-semibold">{st.count}</span>
+                    <span className="text-sm text-muted-foreground">{st.text}</span>
+                  </p>
+                  <p className="mt-1 flex-1 text-sm text-muted-foreground">{st.hint}</p>
+                  <Button asChild className="mt-4 w-full" size="lg" variant={st.n === next ? 'default' : 'outline'}>
+                    <Link to={st.to}>
+                      {st.cta}
+                      <ArrowRight data-icon="inline-end" />
+                    </Link>
+                  </Button>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="mt-10">
+        <SectionTitle
+          action={
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/offerte">
+                Vedi tutte <ArrowRight data-icon="inline-end" />
+              </Link>
+            </Button>
+          }
+        >
+          Le migliori offerte nuove
+        </SectionTitle>
+        {data.top.length ? (
+          <Card className="py-0">
+            <ul className="divide-y">
+              {data.top.map((job) => (
+                <JobRow key={job.id} job={job} onInterested={() => move(job, 'shortlisted')} onDiscard={() => move(job, 'ignored')} />
+              ))}
+            </ul>
+          </Card>
+        ) : (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
+              <FileCheck2 className="size-8 text-muted-foreground" />
+              <p className="font-medium">Hai valutato tutte le offerte nuove</p>
+              <p className="text-sm text-muted-foreground">Cerca nuove offerte: le aziende ne pubblicano ogni giorno.</p>
+              <CollectButton variant="default" />
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </Page>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-xl bg-muted/60 p-3 text-center">
+      <p className="tabular text-2xl font-semibold">{value}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </div>
+  )
+}

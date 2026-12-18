@@ -1,0 +1,11 @@
+{
+  "name": "jobhunt",
+  "private": true,
+  "description": "Shortcuts: run the app in web/ from the project root",
+  "scripts": {
+    "setup": "npm --prefix web install && uv sync --extra jobspy",
+    "start": "npm --prefix web start --",
+    "dev": "npm --prefix web run dev --",
+    "test": "npm --prefix web test && uv run pytest -q"
+  }
+}

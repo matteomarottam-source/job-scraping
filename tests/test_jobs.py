@@ -217,3 +217,24 @@ def test_jobspy_skips_site_after_429(monkeypatch):
     qs = [js.Query("ml intern", "Germany", "germany"), js.Query("ml intern", "Spain", "spain")]
     list(js.run_queries(qs, {"sites": ["linkedin", "indeed"]}, log=lambda m: None))
     assert calls == [["linkedin", "indeed"], ["indeed"]]
+
+
+def test_describe_saves_pasted_text_and_rescores(tmp_path, monkeypatch, capsys):
+    import io
+
+    from jobhunt.jobs import cli
+
+    path = tmp_path / "jobs.db"
+    conn = db.connect(path)
+    j = job("AI Engineer Intern", "", source="jobspy:linkedin")
+    db.upsert(conn, j, assess(j))
+    conn.commit()
+    before = conn.execute("SELECT id, score FROM jobs").fetchone()
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    monkeypatch.setattr("sys.stdin", io.StringIO("corto"))
+    assert cli.main(["--db", str(path), "describe", str(before["id"])]) == 2
+    text = "Build LLM agents and RAG evaluation in Python. 6 months internship in Berlin, starting 2027. " * 2
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    assert cli.main(["--db", str(path), "describe", str(before["id"])]) == 0
+    after = db.connect(path).execute("SELECT description, score FROM jobs").fetchone()
+    assert after["description"] == text.strip() and after["score"] > before["score"]

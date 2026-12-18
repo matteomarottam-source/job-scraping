@@ -6,6 +6,7 @@
     uv run jobhunt-jobs show 42                 # full posting, score reasons and flags
     uv run jobhunt-jobs set 42 shortlisted      # new|shortlisted|prepared|applied|interview|offer|rejected|ignored
     uv run jobhunt-jobs prepare 42              # application folder with job.md (used by /tailor)
+    pbpaste | uv run jobhunt-jobs describe 42   # save a description copied from the posting
     uv run jobhunt-jobs discover helsing deepl  # which public ATS board a company uses
     uv run jobhunt-jobs rescore                 # after changing the scoring rules
     uv run jobhunt-jobs export jobs.csv
@@ -234,6 +235,29 @@ def cmd_prepare(args) -> int:
     return 0
 
 
+def cmd_describe(args) -> int:
+    """Save a pasted description (stdin), rescore the posting and refresh its job.md."""
+    text = sys.stdin.read().strip()
+    if len(text) < 80:
+        print("Testo troppo corto: incolla l'annuncio completo", file=sys.stderr)
+        return 2
+    conn = db.connect(args.db)
+    r = conn.execute("SELECT * FROM jobs WHERE id=?", (args.id,)).fetchone()
+    if r is None:
+        print(f"Nessun annuncio con id {args.id}", file=sys.stderr)
+        return 1
+    job = db.row_to_job(r)
+    job.description = text
+    db.upsert(conn, job, assess(job), r["last_seen"])
+    conn.commit()
+    r = conn.execute("SELECT * FROM jobs WHERE id=?", (args.id,)).fetchone()
+    job_md = application_dir(r) / "job.md"
+    if job_md.parent.exists():
+        job_md.write_text(job_markdown(r), encoding="utf-8")
+    print(f"#{args.id}: descrizione salvata, punteggio {r['score']}")
+    return 0
+
+
 def cmd_rescore(args) -> int:
     conn = db.connect(args.db)
     n = 0
@@ -310,6 +334,10 @@ def main(argv: list[str] | None = None) -> int:
     pr.add_argument("id", type=int)
     pr.add_argument("--force", action="store_true", help="rewrite job.md even if it exists")
     pr.set_defaults(func=cmd_prepare)
+
+    ds = sub.add_parser("describe", help="save a pasted description read from stdin")
+    ds.add_argument("id", type=int)
+    ds.set_defaults(func=cmd_describe)
 
     sub.add_parser("rescore", help="recompute scores").set_defaults(func=cmd_rescore)
 
