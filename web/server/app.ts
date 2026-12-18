@@ -10,7 +10,7 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import {
   PIPELINE, STATUSES,
-  type JobDetail, type JobSummary, type Overview, type PackageFiles, type Status, type TailorQueue,
+  type JobDetail, type JobSummary, type Overview, type PackageFiles, type SectorCount, type Status, type TailorQueue,
 } from '../shared/types.ts'
 import { splitSections } from './sections.ts'
 import { TaskRunner, publicTask } from './tasks.ts'
@@ -24,7 +24,7 @@ const TEXT_FILES = ['report', 'answers', 'outreach'] as const
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, source TEXT NOT NULL, source_id TEXT NOT NULL, company TEXT NOT NULL,
-  company_category TEXT, title TEXT NOT NULL, url TEXT, apply_url TEXT, locations TEXT, countries TEXT,
+  company_category TEXT, sector TEXT, title TEXT NOT NULL, url TEXT, apply_url TEXT, locations TEXT, countries TEXT,
   tier TEXT, remote INTEGER, description TEXT, department TEXT, employment_type TEXT, level_hint TEXT,
   level TEXT, track TEXT, posted_at TEXT, score INTEGER, keep INTEGER, rejected TEXT, reasons TEXT,
   flags TEXT, dup_key TEXT, status TEXT NOT NULL DEFAULT 'new', notes TEXT, first_seen TEXT NOT NULL,
@@ -75,6 +75,9 @@ export function createApp(opts: AppOptions) {
   const db = new DatabaseSync(dbPath)
   db.exec('PRAGMA busy_timeout = 10000')
   db.exec(SCHEMA)
+  if (!(db.prepare('PRAGMA table_info(jobs)').all() as Row[]).some((c) => c.name === 'sector')) {
+    db.exec('ALTER TABLE jobs ADD COLUMN sector TEXT') // the Python CLI fills it on the next rescore
+  }
 
   const one = (sql: string, ...p: SQLInputValue[]) => db.prepare(sql).get(...p) as Row | undefined
   const all = (sql: string, ...p: SQLInputValue[]) => db.prepare(sql).all(...p) as Row[]
@@ -104,7 +107,7 @@ export function createApp(opts: AppOptions) {
       id: r.id, title: r.title, company: r.company, score: r.score ?? 0, level: r.level, track: r.track,
       tier: r.tier, countries: json(r.countries, []), location: locations[0] ?? '', postedAt: r.posted_at,
       firstSeen: r.first_seen, statusAt: r.status_at ?? null, status: r.status, flags: json(r.flags, []), source: r.source,
-      category: r.company_category ?? '',
+      sector: r.sector || 'other',
       active: !!r.active, hasDescription: !!r.description, hasPackage: packageDir(r.id) !== null,
     }
   }
@@ -241,9 +244,9 @@ export function createApp(opts: AppOptions) {
       }
     }
     if (q.sector) {
-      // "passioni" = the three industries the user loves; otherwise one company category
+      // "passioni" = the three industries the user loves; otherwise one industry
       const sectors = q.sector === 'passioni' ? PASSION_SECTORS : [q.sector]
-      where.push(`company_category IN (${sectors.map(() => '?').join(',')})`)
+      where.push(`COALESCE(NULLIF(sector, ''), 'other') IN (${sectors.map(() => '?').join(',')})`)
       params.push(...sectors)
     }
     for (const word of (q.q ?? '').split(/\s+/).filter(Boolean)) {
@@ -264,6 +267,24 @@ export function createApp(opts: AppOptions) {
     const total = one(`SELECT COUNT(*) n FROM jobs WHERE ${sqlWhere}`, ...params)?.n ?? 0
     const rows = all(`${SELECT_JOBS} WHERE ${sqlWhere} ORDER BY ${order} LIMIT ? OFFSET ?`, ...params, limit, offset)
     return c.json({ total, items: rows.map(summary) })
+  })
+
+  // How many offers each industry has, for the same view (status) as the list.
+  app.get('/api/sectors', (c) => {
+    const statuses = (c.req.query('status') ?? 'new').split(',').filter(Boolean)
+    const where = ['keep=1', 'active=1']
+    if (!statuses.includes('all')) {
+      if (statuses.some((s) => !(STATUSES as readonly string[]).includes(s))) {
+        throw new HTTPException(400, { message: 'stato non valido' })
+      }
+      where.push(`status IN (${statuses.map(() => '?').join(',')})`)
+    }
+    const rows = all(
+      `SELECT COALESCE(NULLIF(sector, ''), 'other') AS sector, COUNT(*) AS n FROM jobs WHERE ${where.join(' AND ')} GROUP BY 1`,
+      ...(statuses.includes('all') ? [] : statuses),
+    )
+    const body: SectorCount[] = rows.map((r) => ({ sector: r.sector, count: r.n }))
+    return c.json(body)
   })
 
   app.get('/api/jobs/:id', (c) => c.json(detail(jobId(c.req.param('id')))))

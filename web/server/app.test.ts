@@ -42,12 +42,19 @@ describe('api', () => {
 
   it('filters by sector, with "passioni" = sport, music and film', async () => {
     const { app, db } = setup()
-    db.exec("UPDATE jobs SET company_category='sports' WHERE id=1; UPDATE jobs SET company_category='film' WHERE id=3")
+    db.exec("UPDATE jobs SET sector='sports' WHERE id=1; UPDATE jobs SET sector='film' WHERE id=3; UPDATE jobs SET sector='finance' WHERE id=2")
     const passion = await (await app.request('http://localhost/api/jobs?status=all&sector=passioni')).json()
     expect(passion.items.map((j: any) => j.id).sort()).toEqual([1, 3])
-    expect(passion.items.find((j: any) => j.id === 1).category).toBe('sports')
+    expect(passion.items.find((j: any) => j.id === 1).sector).toBe('sports')
     const film = await (await app.request('http://localhost/api/jobs?status=all&sector=film')).json()
     expect(film.items.map((j: any) => j.id)).toEqual([3])
+    // job 4 has no sector yet: it counts as "other"; it is closed, so only "all" + closed would list it
+    const counts = await (await app.request('http://localhost/api/sectors?status=all')).json()
+    expect(counts.sort((a: any, b: any) => a.sector.localeCompare(b.sector)))
+      .toEqual([{ sector: 'film', count: 1 }, { sector: 'finance', count: 1 }, { sector: 'sports', count: 1 }])
+    const fresh = await (await app.request('http://localhost/api/sectors')).json()
+    expect(fresh).toEqual(expect.arrayContaining([{ sector: 'sports', count: 1 }, { sector: 'finance', count: 1 }]))
+    expect((await app.request('http://localhost/api/sectors?status=nope')).status).toBe(400)
   })
 
   it('changes status, logs events and counts the week', async () => {

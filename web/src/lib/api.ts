@@ -1,7 +1,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type {
-  JobDetail, JobList, Overview, PackageText, PublicTask, Status, TailorQueue,
+  JobDetail, JobList, Overview, PackageText, PublicTask, SectorCount, Status, TailorQueue,
 } from '@shared/types'
 
 export class ApiError extends Error {}
@@ -64,6 +64,14 @@ export const usePackageText = (id: number, name: 'report' | 'answers' | 'outreac
     queryKey: ['text', id, name],
     queryFn: () => request<PackageText>(`/api/jobs/${id}/text/${name}`),
     enabled,
+  })
+
+/** How many offers each industry has in a view ('new', 'ignored', 'all'). */
+export const useSectors = (status = 'new') =>
+  useQuery({
+    queryKey: ['sectors', status],
+    queryFn: () => request<SectorCount[]>(`/api/sectors?status=${encodeURIComponent(status)}`),
+    placeholderData: (prev) => prev,
   })
 
 export const useTasks = () =>

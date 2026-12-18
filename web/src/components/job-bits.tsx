@@ -1,23 +1,18 @@
 // Small building blocks used across pages: score, company mark, status badge, sector tag.
 
-import { Clapperboard, Gamepad2, Music, Trophy, type LucideIcon } from 'lucide-react'
 import type { Status } from '@shared/types'
 import { Badge } from '@/components/ui/badge'
 import { SECTOR_LABEL, STATUS_LABEL } from '@/lib/format'
+import { sectorStyle } from '@/lib/sector-style'
 import { cn } from '@/lib/utils'
 
 export function ScoreBadge({ score, className }: { score: number; className?: string }) {
-  const tone =
-    score >= 80
-      ? 'bg-primary/12 text-primary ring-primary/25'
-      : score >= 60
-        ? 'bg-amber-500/12 text-amber-700 ring-amber-500/25 dark:text-amber-300'
-        : 'bg-muted text-muted-foreground ring-border'
+  const tone = score >= 80 ? 'bg-primary' : score >= 60 ? 'bg-yellow' : 'bg-muted'
   return (
     <span
       title={`Compatibilità ${score} su 100`}
       className={cn(
-        'tabular inline-flex h-7 min-w-10 items-center justify-center rounded-full px-2 text-sm font-semibold ring-1 ring-inset',
+        'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-full border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
         tone,
         className,
       )}
@@ -27,15 +22,7 @@ export function ScoreBadge({ score, className }: { score: number; className?: st
   )
 }
 
-const MARK_COLORS = [
-  'bg-sky-500/15 text-sky-700 dark:text-sky-300',
-  'bg-violet-500/15 text-violet-700 dark:text-violet-300',
-  'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  'bg-rose-500/15 text-rose-700 dark:text-rose-300',
-  'bg-teal-500/15 text-teal-700 dark:text-teal-300',
-  'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300',
-]
+const MARK_COLORS = ['#c9b8f0', '#a7d8ff', '#ffd9a8', '#b8f0d8', '#ffc4d6', '#faff99', '#d4f5a6']
 
 export function CompanyMark({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' }) {
   const words = name.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean)
@@ -44,12 +31,12 @@ export function CompanyMark({ name, size = 'md' }: { name: string; size?: 'sm' |
   return (
     <span
       aria-hidden
+      style={{ backgroundColor: MARK_COLORS[hash % MARK_COLORS.length] }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-lg font-semibold',
-        MARK_COLORS[hash % MARK_COLORS.length],
+        'inline-flex shrink-0 items-center justify-center rounded-xl border-[1.5px] border-ink font-heading font-bold text-ink',
         size === 'sm' && 'size-8 text-xs',
         size === 'md' && 'size-10 text-sm',
-        size === 'lg' && 'size-14 rounded-xl text-lg',
+        size === 'lg' && 'size-14 rounded-2xl text-lg',
       )}
     >
       {initials}
@@ -58,36 +45,40 @@ export function CompanyMark({ name, size = 'md' }: { name: string; size?: 'sm' |
 }
 
 const STATUS_TONE: Record<Status, string> = {
-  new: 'bg-muted text-muted-foreground',
-  shortlisted: 'bg-sky-500/12 text-sky-700 dark:text-sky-300',
-  prepared: 'bg-primary/12 text-primary',
-  applied: 'bg-violet-500/12 text-violet-700 dark:text-violet-300',
-  interview: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
-  offer: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  rejected: 'bg-rose-500/12 text-rose-700 dark:text-rose-300',
-  ignored: 'bg-muted text-muted-foreground',
+  new: 'bg-muted',
+  shortlisted: 'bg-[#a7d8ff]',
+  prepared: 'bg-primary',
+  applied: 'bg-[#c9b8f0]',
+  interview: 'bg-yellow',
+  offer: 'bg-primary',
+  rejected: 'bg-[#ffc4c4]',
+  ignored: 'bg-muted',
 }
 
 export function StatusBadge({ status }: { status: Status }) {
-  return <Badge className={cn('h-6 rounded-full px-2.5', STATUS_TONE[status])}>{STATUS_LABEL[status]}</Badge>
-}
-
-const SECTOR_ICON: Record<string, { icon: LucideIcon; tone: string }> = {
-  sports: { icon: Trophy, tone: 'text-emerald-600 dark:text-emerald-400' },
-  music: { icon: Music, tone: 'text-violet-600 dark:text-violet-400' },
-  film: { icon: Clapperboard, tone: 'text-rose-600 dark:text-rose-400' },
-  gaming: { icon: Gamepad2, tone: 'text-sky-600 dark:text-sky-400' },
-}
-
-/** Icon for the industries the user cares about; nothing for the others. */
-export function SectorTag({ sector, withLabel = false, className }: { sector: string; withLabel?: boolean; className?: string }) {
-  const s = SECTOR_ICON[sector]
-  if (!s) return null
-  const label = SECTOR_LABEL[sector]
   return (
-    <span title={label} className={cn('inline-flex shrink-0 items-center gap-1', s.tone, className)}>
-      <s.icon className="size-3.5" aria-hidden />
-      {withLabel ? <span className="text-xs font-medium">{label}</span> : <span className="sr-only">{label}</span>}
+    <Badge className={cn('h-6 rounded-full border-[1.5px] border-ink px-2.5 text-ink', STATUS_TONE[status])}>
+      {STATUS_LABEL[status]}
+    </Badge>
+  )
+}
+
+/** A small pastel key with the industry icon; with a label it becomes a pill. */
+export function SectorTag({ sector, withLabel = false, className }: { sector: string; withLabel?: boolean; className?: string }) {
+  const s = sectorStyle(sector)
+  const label = SECTOR_LABEL[sector] ?? SECTOR_LABEL.other
+  return (
+    <span
+      title={label}
+      style={{ backgroundColor: s.color }}
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1 rounded-md border border-ink text-ink',
+        withLabel ? 'h-6 rounded-full px-2 text-xs font-medium' : 'size-5 justify-center',
+        className,
+      )}
+    >
+      <s.icon className="size-3" aria-hidden />
+      {withLabel ? <span className="whitespace-nowrap">{label}</span> : <span className="sr-only">{label}</span>}
     </span>
   )
 }

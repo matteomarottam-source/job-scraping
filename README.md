@@ -14,8 +14,8 @@ on a SQLite database, and a TypeScript app (React, Tailwind, shadcn/ui, Hono) to
 | Step | How |
 |---|---|
 | **Collect** | Public job-board APIs of ~135 companies (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Teamtailor), plus LinkedIn and Indeed through [JobSpy](https://github.com/speedyapply/JobSpy) as a guest, never logged in, at low volume. Dedicated searches cover the industries you care about (sport and football, music, film), in their own rotation. |
-| **Score** | Transparent rules (no LLM): seniority, role type, location, skills in the text, language requirements, duration, start date, visa, unpaid, and a bonus for the industries you love (detected from the company, the title or the text). Every point has a written reason. |
-| **Track** | A local app: today's next steps, an inbox of offers to triage, and the application pipeline (to prepare, ready to send, sent, interview, outcome) with notes and a weekly target. |
+| **Score** | Transparent rules (no LLM): seniority, role type, location, skills in the text, language requirements, duration, start date, visa, unpaid, and a bonus for the industries you love. Every offer gets an industry (sport, music, film, gaming, AI, tech, finance, consulting, mobility, aerospace, energy, health, consumer, industry, public), from the company name, the title or the text. Every point has a written reason. |
+| **Track** | A local app: today's next steps, offers grouped by industry, an inbox of offers to triage, and the application pipeline (to prepare, ready to send, sent, interview, outcome) with notes and a weekly target. Accepted offers are prepared by Claude on their own, one at a time. |
 | **Tailor** | The `/tailor` skill writes a one-page CV, a cover letter, form answers, outreach messages and a fit report for one posting. |
 | **Stay honest** | Every CV bullet comes from a master profile that you write. The builder rejects unknown ids, invented numbers, skills that are not in the profile, and numbers marked confidential. |
 

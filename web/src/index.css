@@ -2,12 +2,17 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/plus-jakarta-sans";
+@import "@fontsource-variable/space-grotesk";
 @plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-sans);
+    --font-heading: 'Space Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+    --color-ink: var(--ink);
+    --color-yellow: var(--yellow);
+    --color-lilac: var(--lilac);
+    --color-primary-strong: var(--primary-strong);
     --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
@@ -50,72 +55,43 @@
 }
 
 :root {
-    --background: oklch(0.985 0.002 247);
-    --foreground: oklch(0.21 0.02 255);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.21 0.02 255);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.21 0.02 255);
-    --primary: oklch(0.51 0.09 186);
-    --primary-foreground: oklch(0.99 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.5 0.02 255);
-    --accent: oklch(0.96 0.012 186);
-    --accent-foreground: oklch(0.33 0.06 186);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.925 0.005 255);
-    --input: oklch(0.9 0.006 255);
-    --ring: oklch(0.51 0.09 186);
-    --chart-1: oklch(0.51 0.09 186);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --radius: 0.75rem;
-    --sidebar: oklch(0.975 0.003 247);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.51 0.09 186);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.94 0.012 186);
-    --sidebar-accent-foreground: oklch(0.3 0.06 186);
-    --sidebar-border: oklch(0.925 0.005 255);
-    --sidebar-ring: oklch(0.51 0.09 186);
-}
-
-.dark {
-    --background: oklch(0.16 0.01 255);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.2 0.012 255);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.22 0.012 255);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.78 0.12 182);
-    --primary-foreground: oklch(0.2 0.03 186);
-    --secondary: oklch(0.25 0.012 255);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.25 0.012 255);
-    --muted-foreground: oklch(0.72 0.015 255);
-    --accent: oklch(0.28 0.03 186);
-    --accent-foreground: oklch(0.92 0.04 182);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.78 0.12 182);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.18 0.011 255);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.78 0.12 182);
-    --sidebar-primary-foreground: oklch(0.2 0.03 186);
-    --sidebar-accent: oklch(0.26 0.03 186);
-    --sidebar-accent-foreground: oklch(0.92 0.04 182);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    /* Light only, after computis.it: ink outlines, hard offset shadows, flat pastel keys */
+    --ink: #1e1e1e;
+    --background: #f6f6f3;
+    --foreground: #1e1e1e;
+    --card: #ffffff;
+    --card-foreground: #1e1e1e;
+    --popover: #ffffff;
+    --popover-foreground: #1e1e1e;
+    --primary: #80ef80;
+    --primary-foreground: #1e1e1e;
+    --primary-strong: #1f7a35;          /* green text on white (AA) */
+    --secondary: #e5e5e5;
+    --secondary-foreground: #1e1e1e;
+    --muted: #ececea;
+    --muted-foreground: #5b5b5b;
+    --accent: #efefec;
+    --accent-foreground: #1e1e1e;
+    --destructive: #d92d20;
+    --border: #dcdcd8;
+    --input: #1e1e1e;
+    --ring: #1e1e1e;
+    --yellow: #faff99;
+    --lilac: #9b7ede;
+    --chart-1: #80ef80;
+    --chart-2: #9b7ede;
+    --chart-3: #faff99;
+    --chart-4: #5b5b5b;
+    --chart-5: #1e1e1e;
+    --radius: 1rem;
+    --sidebar: #e5e5e5;
+    --sidebar-foreground: #1e1e1e;
+    --sidebar-primary: #1e1e1e;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #ffffff;
+    --sidebar-accent-foreground: #1e1e1e;
+    --sidebar-border: #d0d0cc;
+    --sidebar-ring: #1e1e1e;
 }
 
 @layer base {
@@ -133,9 +109,24 @@
     }
 }
 @layer base {
-  h1, h2, h3 { @apply tracking-tight; }
+  h1, h2, h3 { @apply font-heading tracking-tight; }
   .tabular { font-variant-numeric: tabular-nums; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
+}
+
+/* Outlined surfaces with a hard shadow down-left, as on computis.it */
+@utility brut {
+  border: 1.5px solid var(--ink);
+  box-shadow: -3px 3px 0 0 var(--ink);
+}
+@utility brut-sm {
+  border: 1.5px solid var(--ink);
+  box-shadow: -2px 2px 0 0 var(--ink);
+}
+@utility brut-press {
+  transition: transform 120ms ease-out, box-shadow 120ms ease-out;
+  &:hover:not(:disabled) { transform: translate(1px, -1px); box-shadow: -3px 4px 0 0 var(--ink); }
+  &:active:not(:disabled) { transform: translate(-2px, 2px); box-shadow: 0 0 0 0 var(--ink); }
 }

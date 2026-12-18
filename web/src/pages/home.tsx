@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { CollectButton } from '@/components/collect-button'
 import { JobRow } from '@/components/job-row'
 import { Page, PageHeader, SectionTitle } from '@/components/page'
+import { SectorGrid } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
 import { useJobs, useOverview } from '@/lib/api'
 import { greeting } from '@/lib/format'
@@ -68,11 +69,11 @@ export function HomePage() {
         <CardContent className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
           <div className="flex-1">
             <p className="text-sm font-medium text-muted-foreground">Obiettivo della settimana</p>
-            <p className="mt-2 text-4xl font-semibold tracking-tight">
+            <p className="mt-2 font-heading text-5xl font-bold tracking-tight">
               <span className="tabular">{done}</span>
               <span className="text-muted-foreground"> / {target} candidature</span>
             </p>
-            <Progress value={Math.min(100, (done / target) * 100)} className="mt-4 h-2.5" />
+            <Progress value={Math.min(100, (done / target) * 100)} className="mt-4 h-3.5" />
             <p className="mt-3 text-sm text-muted-foreground">
               {left > 0
                 ? `Ne mancano ${left}. Il ritmo giusto è 3 al giorno, con un massimo di ${stretch} a settimana.`
@@ -94,11 +95,11 @@ export function HomePage() {
             <li key={st.n}>
               <Card
                 data-next={st.n === next || undefined}
-                className="h-full transition-shadow data-[next]:ring-2 data-[next]:ring-primary/40"
+                className="h-full data-[next]:bg-primary/25"
               >
                 <CardContent className="flex h-full flex-col p-5">
                   <div className="flex items-center gap-3">
-                    <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-yellow text-ink brut-sm">
                       <st.icon className="size-4.5" />
                     </span>
                     <span className="text-sm font-semibold">
@@ -106,7 +107,7 @@ export function HomePage() {
                     </span>
                   </div>
                   <p className="mt-4 flex items-baseline gap-2">
-                    <span className="tabular text-3xl font-semibold">{st.count}</span>
+                    <span className="tabular font-heading text-4xl font-bold">{st.count}</span>
                     <span className="text-sm text-muted-foreground">{st.text}</span>
                   </p>
                   <p className="mt-1 flex-1 text-sm text-muted-foreground">{st.hint}</p>
@@ -121,6 +122,21 @@ export function HomePage() {
             </li>
           ))}
         </ol>
+      </div>
+
+      <div className="mt-10">
+        <SectionTitle
+          action={
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/offerte">
+                Tutte le offerte <ArrowRight data-icon="inline-end" />
+              </Link>
+            </Button>
+          }
+        >
+          Esplora per settore
+        </SectionTitle>
+        <SectorGrid />
       </div>
 
       <div className="mt-10">
@@ -177,7 +193,7 @@ function PassionOffers() {
         }
       >
         <span className="inline-flex items-center gap-2">
-          <Heart className="size-4 text-rose-500" aria-hidden /> Sport, musica e cinema
+          <Heart className="size-4 fill-[#ff6b8b] text-[#ff6b8b]" aria-hidden /> Sport, musica e cinema
         </span>
       </SectionTitle>
       <Card className="py-0">
@@ -193,8 +209,8 @@ function PassionOffers() {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-xl bg-muted/60 p-3 text-center">
-      <p className="tabular text-2xl font-semibold">{value}</p>
+    <div className="rounded-2xl bg-muted p-3 text-center">
+      <p className="tabular font-heading text-3xl font-bold">{value}</p>
       <p className="text-xs text-muted-foreground">{label}</p>
     </div>
   )

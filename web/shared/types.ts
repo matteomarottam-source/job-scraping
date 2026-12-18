@@ -28,7 +28,7 @@ export interface JobSummary {
   status: Status
   flags: string[]
   source: string
-  category: string          // company sector: sports, music, film, gaming, ai_lab...
+  sector: string            // industry (src/jobhunt/jobs/sectors.py): sports, finance, health, other...
   active: boolean
   hasDescription: boolean
   hasPackage: boolean
@@ -108,4 +108,9 @@ export interface TailorQueue {
   running: number | null // job id being prepared now
   queue: number[] // job ids waiting, in order
   unprepared: number // offers in "Da preparare" with no package that are not queued
+}
+
+export interface SectorCount {
+  sector: string
+  count: number
 }

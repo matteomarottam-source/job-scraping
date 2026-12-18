@@ -29,6 +29,7 @@ from . import db
 from .companies import Company, load_companies
 from .http import FetchError
 from .score import assess, title_gate
+from .sectors import SECTORS
 from .sources.ats import FETCHERS, probe
 from .sources.jobspy_source import build_queries, build_sector_queries, run_queries
 
@@ -206,7 +207,7 @@ def job_markdown(r) -> str:
     lines = [
         f"# {r['title']} — {r['company']}", "",
         f"- id: {r['id']}",
-        f"- fonte: {r['source']} · pubblicato: {r['posted_at'] or '?'} · categoria azienda: {r['company_category'] or '?'}",
+        f"- fonte: {r['source']} · pubblicato: {r['posted_at'] or '?'} · settore: {SECTORS.get(r['sector'] or '', '?')}",
         f"- sedi: {locs} (zona {r['tier']}, paesi {', '.join(json.loads(r['countries'] or '[]')) or '?'})",
         f"- link: {r['url']}",
     ]
@@ -266,13 +267,19 @@ def cmd_describe(args) -> int:
 
 def cmd_rescore(args) -> int:
     conn = db.connect(args.db)
+    # the company type may have changed in companies.yaml since the posting was stored
+    types = {c.name: c.category for c in load_companies(DEFAULT_COMPANIES)}
     n = 0
     for r in conn.execute("SELECT * FROM jobs").fetchall():
         job = db.row_to_job(r)
+        if not job.source.startswith("jobspy") and job.company in types:
+            job.company_category = types[job.company]
         db.upsert(conn, job, assess(job), r["last_seen"])
         n += 1
     conn.commit()
     print(f"Ricalcolati {n} annunci.")
+    for r in conn.execute("SELECT sector, COUNT(*) n FROM jobs WHERE keep=1 AND active=1 GROUP BY 1 ORDER BY 2 DESC"):
+        print(f"  {SECTORS.get(r['sector'] or '', r['sector']):<26} {r['n']}")
     return 0
 
 

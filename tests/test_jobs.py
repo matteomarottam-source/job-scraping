@@ -256,16 +256,32 @@ def test_describe_saves_pasted_text_and_rescores(tmp_path, monkeypatch, capsys):
 
 # ---- sectors (sport, music, film)
 def test_sector_of_known_names_keywords_and_benefits():
-    from jobhunt.jobs.score import sector_of
+    from jobhunt.jobs.sectors import sector_of
     assert sector_of(job("Data Science Intern", company="DAZN")) == "sports"
     assert sector_of(job("Data Science Intern", company="Spotify")) == "music"
     assert sector_of(job("Data Science Intern", company="Sky Deutschland")) == "film"
     assert sector_of(job("Football Data Analyst Intern")) == "sports"
     # one-word names that are also common words only count as the whole name
-    assert sector_of(job("Data Science Intern", company="Tidal Wave Solar")) == ""
-    assert sector_of(job("Data Science Intern", company="Skyscanner")) == ""
+    assert sector_of(job("Data Science Intern", company="Tidal Wave Solar")) == "energy"
+    assert sector_of(job("Data Science Intern", company="Skyscanner")) == "other"
+    assert sector_of(job("Data Science Intern", company="ING")) == "finance"
+    assert sector_of(job("Data Science Intern", company="Bolting Systems")) == "other"
     # a sports-club benefit is not a sports company
-    assert sector_of(job("Data Science Intern", "Perks: Urban Sports Club. Sports club discount. Sports club.")) == ""
+    assert sector_of(job("Data Science Intern", "Perks: Urban Sports Club. Sports club discount. Sports club.")) == "other"
+
+
+def test_sector_of_every_industry():
+    from jobhunt.jobs.sectors import sector_of
+    assert sector_of(job("AI Intern", company="Siemens Healthineers")) == "health"
+    assert sector_of(job("AI Intern", company="Siemens")) == "industry"
+    assert sector_of(job("AI Intern", company="BMW Group")) == "mobility"
+    assert sector_of(job("AI Intern", company="Boston Consulting Group")) == "consulting"
+    assert sector_of(job("AI Intern", company="Stripe", company_category="bigtech")) == "finance"
+    assert sector_of(job("AI Intern", company="Acme", company_category="ai_lab")) == "ai"
+    assert sector_of(job("AI Intern", company="Acme Bank")) == "finance"
+    # the role says AI, the company is a retailer: the sector is the company's
+    assert sector_of(job("Generative AI Intern", "We are a grocery retail chain. Retail stores, food, retail.",
+                         company="Acme")) == "consumer"
 
 
 def test_passion_sector_bonus():

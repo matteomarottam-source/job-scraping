@@ -76,7 +76,7 @@ export function JobPage() {
             <StatusBadge status={job.status} />
             <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{LEVEL_LABEL[job.level]}</Badge>
             <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{TRACK_LABEL[job.track]}</Badge>
-            <SectorTag sector={job.category} withLabel className="px-1" />
+            <SectorTag sector={job.sector} withLabel className="px-1" />
             {!job.active && <Badge variant="destructive" className="h-6 rounded-full px-2.5">Non più online</Badge>}
           </div>
         </div>
@@ -255,9 +255,9 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
   }
 
   return (
-    <Card className="mt-6 border-primary/25 bg-accent/40">
+    <Card className="mt-6 bg-yellow">
       <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground [&_svg]:size-5">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-ink brut-sm [&_svg]:size-5">
           {icon}
         </span>
         <div className="min-w-0 flex-1">
@@ -331,7 +331,7 @@ function Posting({ job }: { job: JobDetail }) {
                 const neg = m?.[1].startsWith('-')
                 return (
                   <li key={r} className="flex gap-3">
-                    <span className={cn('tabular w-9 shrink-0 text-right font-semibold', neg ? 'text-destructive' : 'text-primary')}>
+                    <span className={cn('tabular w-9 shrink-0 text-right font-semibold', neg ? 'text-destructive' : 'text-primary-strong')}>
                       {m ? m[1] : ''}
                     </span>
                     <span className="text-muted-foreground">{m ? m[2] : r}</span>
@@ -361,7 +361,7 @@ function Posting({ job }: { job: JobDetail }) {
             {job.department && <Detail label="Team">{job.department}</Detail>}
             <Detail label="Fonte">{job.source.replace('jobspy:', '')}</Detail>
             <Detail label="Trovata">{ago(job.firstSeen)}</Detail>
-            <a href={job.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 pt-1 font-medium text-primary hover:underline">
+            <a href={job.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 pt-1 font-medium text-primary-strong hover:underline">
               Apri l’annuncio originale <ExternalLink className="size-3.5" />
             </a>
           </CardContent>
@@ -389,7 +389,7 @@ function PasteDescription({ job }: { job: JobDetail }) {
         <CardTitle>Incolla il testo dell’annuncio</CardTitle>
         <p className="text-sm text-muted-foreground">
           Questa offerta è arrivata senza descrizione (succede con LinkedIn e Indeed).{' '}
-          <a href={job.url} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">Apri l’annuncio</a>,
+          <a href={job.url} target="_blank" rel="noreferrer" className="font-medium text-primary-strong hover:underline">Apri l’annuncio</a>,
           copia tutto il testo e incollalo qui: ricalcolo il punteggio e Claude potrà usarlo.
         </p>
       </CardHeader>
@@ -490,7 +490,7 @@ function Report({ job }: { job: JobDetail }) {
 
 function Markdown({ text }: { text: string }) {
   return (
-    <div className="prose prose-neutral max-w-none rounded-xl border bg-card p-6 dark:prose-invert prose-headings:tracking-tight prose-h1:text-2xl prose-h2:text-xl prose-h2:mt-8 prose-a:text-primary prose-table:text-sm">
+    <div className="prose prose-neutral max-w-none rounded-xl border bg-card p-6 dark:prose-invert prose-headings:tracking-tight prose-h1:text-2xl prose-h2:text-xl prose-h2:mt-8 prose-a:text-primary-strong prose-table:text-sm">
       <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
     </div>
   )

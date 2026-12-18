@@ -22,8 +22,8 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
       data-selected={selected || undefined}
       onMouseEnter={onFocus}
       className={cn(
-        'group relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-accent/50 sm:px-5',
-        'data-[selected]:bg-accent/70',
+        'group relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/70 sm:px-5',
+        'data-[selected]:bg-yellow/60',
       )}
     >
       <ScoreBadge score={job.score} className="hidden sm:inline-flex" />
@@ -37,16 +37,16 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
         >
           {job.title}
         </Link>
-        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-          <SectorTag sector={job.category} />
+        <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <SectorTag sector={job.sector} />
           <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
         </p>
       </div>
       <div className="hidden shrink-0 items-center gap-2 md:flex">
-        <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal text-muted-foreground">
+        <Badge variant="secondary" className="h-6 rounded-full px-2.5 font-medium">
           {LEVEL_LABEL[job.level]}
         </Badge>
-        <Badge variant="outline" className="hidden h-6 rounded-full px-2.5 font-normal text-muted-foreground lg:inline-flex">
+        <Badge variant="secondary" className="hidden h-6 rounded-full px-2.5 font-medium lg:inline-flex">
           {TRACK_LABEL[job.track]}
         </Badge>
       </div>
@@ -69,7 +69,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           {onInterested && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Mi interessa" onClick={onInterested} className="text-muted-foreground hover:bg-primary/10 hover:text-primary">
+                <Button variant="ghost" size="icon" aria-label="Mi interessa" onClick={onInterested} className="text-muted-foreground hover:bg-primary hover:text-ink">
                   <Check />
                 </Button>
               </TooltipTrigger>

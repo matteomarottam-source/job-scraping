@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CompanyMark, StatusBadge } from '@/components/job-bits'
+import { CompanyMark, SectorTag, StatusBadge } from '@/components/job-bits'
 import { Page, PageHeader } from '@/components/page'
 import { useMove } from '@/lib/actions'
 import { useJobs, useOverview, useQueueSpot, useTailor, useTailorAll, useTailorQueue, useTasks } from '@/lib/api'
@@ -49,14 +49,14 @@ export function ApplicationsPage() {
                   aria-current={active ? 'step' : undefined}
                   className={cn(
                     'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors',
-                    active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    active ? 'bg-ink text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
                   {s.label}
                   <span
                     className={cn(
                       'tabular rounded-full px-1.5 text-xs',
-                      active ? 'bg-primary-foreground/20' : 'bg-muted text-foreground',
+                      active ? 'bg-white/20' : 'bg-muted text-foreground',
                     )}
                   >
                     {count(s)}
@@ -113,7 +113,7 @@ function QueueBar() {
   if (!waiting && !q.unprepared) return null
   return (
     <Card className="mt-6 flex flex-row items-center gap-3 px-5 py-3.5">
-      {waiting ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" /> : <Sparkles className="size-4 shrink-0 text-primary" />}
+      {waiting ? <Loader2 className="size-4 shrink-0 animate-spin text-primary-strong" /> : <Sparkles className="size-4 shrink-0 text-primary-strong" />}
       <p className="min-w-0 flex-1 text-sm">
         {waiting ? (
           <>
@@ -150,7 +150,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
     case 'shortlisted':
       if (task || spot === 'running') {
         hint = (
-          <span className="flex items-center gap-1.5 text-primary">
+          <span className="flex items-center gap-1.5 text-primary-strong">
             <Loader2 className="size-3.5 animate-spin" /> Claude sta preparando il pacchetto…
           </span>
         )
@@ -223,8 +223,9 @@ function ApplicationCard({ job }: { job: JobSummary }) {
           <Link to={`/offerte/${job.id}`} className="block truncate font-medium after:absolute after:inset-0">
             {job.title}
           </Link>
-          <p className="truncate text-sm text-muted-foreground">
-            {job.company} · {place(job.location, job.countries)}
+          <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
+            <SectorTag sector={job.sector} />
+            <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
           </p>
           {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>

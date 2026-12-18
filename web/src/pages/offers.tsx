@@ -12,9 +12,10 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CollectButton } from '@/components/collect-button'
 import { JobRow } from '@/components/job-row'
 import { Page, PageHeader } from '@/components/page'
+import { SectorChips } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
 import { useJobs, type JobFilters } from '@/lib/api'
-import { LEVEL_LABEL, SECTOR_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
+import { LEVEL_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
 
 const PAGE = 50
 const ANY = 'any'
@@ -120,9 +121,10 @@ export function OffersPage() {
           </div>
         </div>
 
+        <SectorChips status={view} value={params.get('settore') ?? ''} onChange={(v) => setParam('settore', v)} />
+
         <div className="flex flex-wrap items-center gap-2">
           <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />
-          <Filter label="Settore" value={params.get('settore')} onChange={(v) => setParam('settore', v)} options={SECTOR_LABEL} all="Tutti" />
           <Filter label="Area" value={params.get('area')} onChange={(v) => setParam('area', v)} options={TRACK_LABEL} />
           <Filter label="Livello" value={params.get('livello')} onChange={(v) => setParam('livello', v)} options={LEVEL_LABEL} />
           <Filter label="Zona" value={params.get('zona')} onChange={(v) => setParam('zona', v)} options={TIER_LABEL} />
@@ -229,7 +231,7 @@ function Filter({ label, value, onChange, options, all = 'Tutte' }: {
 }) {
   return (
     <Select value={value ?? ANY} onValueChange={onChange}>
-      <SelectTrigger size="sm" aria-label={label} data-active={!!value || undefined} className="data-[active]:border-primary/50 data-[active]:bg-accent">
+      <SelectTrigger size="sm" aria-label={label} data-active={!!value || undefined} className="data-[active]:bg-yellow">
         <span className="text-muted-foreground">{label}:</span>
         <SelectValue />
       </SelectTrigger>

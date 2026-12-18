@@ -41,8 +41,8 @@ export function TasksIndicator() {
 }
 
 function TaskIcon({ task }: { task: PublicTask }) {
-  if (task.status === 'running') return <Loader2 className="animate-spin text-primary" />
-  if (task.status === 'done') return <CheckCircle2 className="text-primary" />
+  if (task.status === 'running') return <Loader2 className="animate-spin text-primary-strong" />
+  if (task.status === 'done') return <CheckCircle2 className="text-primary-strong" />
   return <CircleX className="text-destructive" />
 }
 

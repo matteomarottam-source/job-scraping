@@ -19,13 +19,31 @@ export const TRACK_LABEL: Record<Track, string> = {
   swe: 'Software',
 }
 
+/** Industries, in the order the app lists them (same keys as src/jobhunt/jobs/sectors.py). */
+export const SECTORS = [
+  'sports', 'music', 'film', 'gaming', 'ai', 'tech', 'finance', 'consulting', 'mobility',
+  'aerospace', 'energy', 'health', 'consumer', 'industry', 'public', 'other',
+] as const
+export const PASSION_SECTORS = ['sports', 'music', 'film'] as const
+
 export const SECTOR_LABEL: Record<string, string> = {
   passioni: 'Sport, musica e cinema',
   sports: 'Sport e calcio',
   music: 'Musica e audio',
   film: 'Cinema e video',
   gaming: 'Videogiochi',
-  ai_lab: 'Laboratori AI',
+  ai: 'AI e machine learning',
+  tech: 'Software e tech',
+  finance: 'Finanza e fintech',
+  consulting: 'Consulenza',
+  mobility: 'Auto e mobilità',
+  aerospace: 'Aerospazio e difesa',
+  energy: 'Energia e clima',
+  health: 'Salute e pharma',
+  consumer: 'Consumo, retail e food',
+  industry: 'Industria e manifattura',
+  public: 'Pubblico e no profit',
+  other: 'Altro',
 }
 
 export const LEVEL_LABEL: Record<Level, string> = {
