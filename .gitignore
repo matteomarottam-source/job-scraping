@@ -27,3 +27,6 @@ tools/
 web/node_modules/
 web/dist/
 node_modules/
+
+# Screenshot e registrazioni di riferimento (dati personali)
+references/
