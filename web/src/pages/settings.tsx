@@ -352,7 +352,7 @@ function Chip({ on, children, onClick }: { on: boolean; children: ReactNode; onC
     <button
       type="button" aria-pressed={on} onClick={onClick}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
+        'inline-flex h-9 items-center gap-1.5 rounded-[9px] border-[1.5px] border-ink px-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
         on ? 'bg-ink text-white shadow-[-2px_2px_0_0_var(--primary)]' : 'bg-card text-ink hover:-translate-y-px hover:shadow-[-2px_2px_0_0_var(--ink)]',
       )}
     >
@@ -383,7 +383,7 @@ function RolePicker({ tracks, value, onChange }: { tracks: Record<string, string
     <div className="flex flex-wrap gap-2">
       {value.map((t, i) => (
         <Chip key={t} on onClick={() => value.length > 1 && onChange(value.filter((x) => x !== t))}>
-          <span className="flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-ink">{i + 1}</span>
+          <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-ink">{i + 1}</span>
           {tracks[t] ?? t}
           {value.length > 1 && <X className="size-3.5 opacity-70" />}
         </Chip>
@@ -421,7 +421,7 @@ function CountryPicker({ value, onChange, exclude = [], compact }: {
               <button
                 key={c} type="button" aria-pressed={on}
                 onClick={() => onChange(on ? value.filter((v) => v !== c) : [...value, c])}
-                className={cn('h-8 rounded-full border-[1.5px] px-2.5 text-xs font-medium',
+                className={cn('h-8 rounded-[8px] border-[1.5px] px-2.5 text-xs font-medium',
                   on ? 'border-ink bg-ink text-white' : 'border-ink/30 bg-card hover:border-ink')}
               >
                 {countryName(c)}
@@ -453,16 +453,16 @@ function SectorPicker({ love, like, onChange }: { love: string[]; like: string[]
               key={s} type="button" onClick={() => cycle(s)}
               aria-label={`${SECTOR_LABEL[s]}: ${state === 'love' ? 'lo ami' : state === 'like' ? 'ti piace' : 'indifferente'}`}
               className={cn(
-                'inline-flex h-9 items-center gap-2 rounded-full border-[1.5px] border-ink pr-3 pl-1 text-sm font-medium transition-[transform,box-shadow] duration-150',
+                'inline-flex h-9 items-center gap-2 rounded-[9px] border-[1.5px] border-ink pr-3 pl-1 text-sm font-medium transition-[transform,box-shadow] duration-150',
                 state ? 'bg-card shadow-[-2px_2px_0_0_var(--ink)]' : 'border-ink/30 bg-card text-muted-foreground hover:border-ink',
               )}
             >
-              <span style={{ backgroundColor: st.color }} className="flex size-6 items-center justify-center rounded-full border border-ink text-ink">
+              <span style={{ backgroundColor: st.color }} className="flex size-6 items-center justify-center rounded-[6px] border border-ink text-ink">
                 <st.icon className="size-3.5" />
               </span>
               {SECTOR_LABEL[s]}
               {state && (
-                <span className={cn('rounded-full px-1.5 text-xs font-bold', state === 'love' ? 'bg-primary text-ink' : 'bg-sky text-ink')}>
+                <span className={cn('rounded-[4px] px-1.5 text-xs font-bold', state === 'love' ? 'bg-primary text-ink' : 'bg-sky text-ink')}>
                   {state === 'love' ? '+10' : '+5'}
                 </span>
               )}
@@ -484,10 +484,10 @@ function TagInput({ value, onChange, placeholder }: { value: string[]; onChange:
   return (
     <div className="flex flex-wrap items-center gap-1.5 rounded-lg border-[1.5px] border-ink bg-card p-2">
       {value.map((v) => (
-        <span key={v} className="inline-flex h-7 items-center gap-1 rounded-full bg-muted pr-1 pl-2.5 text-sm">
+        <span key={v} className="inline-flex h-7 items-center gap-1 rounded-[7px] bg-muted pr-1 pl-2.5 text-sm">
           {v}
           <button type="button" aria-label={`Togli ${v}`} onClick={() => onChange(value.filter((x) => x !== v))}
-            className="flex size-5 items-center justify-center rounded-full hover:bg-card">
+            className="flex size-5 items-center justify-center rounded-[5px] hover:bg-card">
             <X className="size-3" />
           </button>
         </span>

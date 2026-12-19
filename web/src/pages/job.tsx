@@ -74,10 +74,10 @@ export function JobPage() {
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StatusBadge status={job.status} />
-            <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{LEVEL_LABEL[job.level]}</Badge>
-            <Badge variant="outline" className="h-6 rounded-full px-2.5 font-normal">{TRACK_LABEL[job.track]}</Badge>
+            <Badge variant="outline" className="h-6 rounded-[6px] px-2.5 font-normal">{LEVEL_LABEL[job.level]}</Badge>
+            <Badge variant="outline" className="h-6 rounded-[6px] px-2.5 font-normal">{TRACK_LABEL[job.track]}</Badge>
             <SectorTag sector={job.sector} withLabel className="px-1" />
-            {!job.active && <Badge variant="destructive" className="h-6 rounded-full px-2.5">Non più online</Badge>}
+            {!job.active && <Badge variant="destructive" className="h-6 rounded-[6px] px-2.5">Non più online</Badge>}
           </div>
         </div>
         <div className="flex items-center gap-3 sm:flex-col sm:items-end">

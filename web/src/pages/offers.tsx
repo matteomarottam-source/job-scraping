@@ -173,7 +173,7 @@ export function OffersPage() {
           <div className="divide-y">
             {Array.from({ length: 8 }, (_, i) => (
               <div key={i} className="flex items-center gap-4 px-5 py-4">
-                <Skeleton className="h-7 w-10 rounded-full" />
+                <Skeleton className="h-7 w-10 rounded-[7px]" />
                 <Skeleton className="size-10 rounded-lg" />
                 <div className="flex-1 space-y-2">
                   <Skeleton className="h-4 w-2/3" />

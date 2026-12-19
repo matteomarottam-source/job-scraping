@@ -48,14 +48,14 @@ export function ApplicationsPage() {
                   onClick={() => setParams(s.key === 'shortlisted' ? {} : { fase: s.key }, { replace: true })}
                   aria-current={active ? 'step' : undefined}
                   className={cn(
-                    'flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors',
+                    'flex h-10 items-center gap-2 rounded-[10px] px-4 text-sm font-medium transition-colors',
                     active ? 'bg-ink text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
                   {s.label}
                   <span
                     className={cn(
-                      'tabular rounded-full px-1.5 text-xs',
+                      'tabular rounded-[4px] px-1.5 text-xs',
                       active ? 'bg-white/20' : 'bg-muted text-foreground',
                     )}
                   >

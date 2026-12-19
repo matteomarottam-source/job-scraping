@@ -1,0 +1,91 @@
+/* Landing (variante A "Poster storto" del prototipo in docs/prototipi-landing).
+   Angoli: tutto ciò che si clicca o fa da etichetta ha gli angoli del logo dell'header, raggio = un quarto dell'altezza
+   (logo alto 3,6rem, raggio 0,9rem). Resta tondo solo il bollino "Clicca per entrare". */
+
+.landing {
+  --l-heading: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif;
+  min-height: 100vh; overflow-x: clip; background: var(--background); color: var(--ink);
+}
+.landing h1, .landing h2, .landing h3 { font-family: var(--l-heading); letter-spacing: -0.03em; }
+.landing img { display: block; max-width: 100%; height: auto; }
+.landing :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+
+.landing .l-btn {
+  display: inline-flex; align-items: center; gap: .5rem; height: 3.26rem; padding: 0 1.4rem; border-radius: .82rem;
+  font-weight: 700; background: var(--primary); border: 1.5px solid var(--ink); box-shadow: -3px 3px 0 0 var(--ink);
+  transition: transform .12s ease-out, box-shadow .12s ease-out; color: var(--ink); white-space: nowrap;
+}
+.landing .l-btn:hover { transform: translate(1px, -1px); box-shadow: -4px 4px 0 0 var(--ink); }
+.landing .l-btn:active { transform: translate(-3px, 3px); box-shadow: 0 0 0 0 var(--ink); }
+.landing .l-btn.ghost { background: var(--card); }
+
+/* Il marchio in linea (versione 1 ufficiale): il logo dell'header senza il fondo navy, con le stesse proporzioni.
+   Quadratino 0,842 em, a 0,395 em dalla scritta, centrato sul centro del carattere. */
+.wordmark { font-family: 'Archivo Variable', ui-sans-serif, system-ui, sans-serif; font-weight: 800; letter-spacing: -.03em;
+  color: var(--ink); white-space: nowrap; line-height: 1; }
+.wordmark i { display: inline-block; position: relative; width: .842em; height: .842em; margin-right: .395em; border-radius: .23em;
+  background: var(--primary); color: var(--ink); vertical-align: -.086em; }
+.wordmark svg { position: absolute; inset: 0; margin: auto; width: .579em; height: .579em; }
+.l-btn .wordmark i { background: var(--ink); color: var(--primary); }
+
+/* Header */
+.landing .l-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 1.6rem clamp(1rem, 4vw, 3rem) .4rem; max-width: 86rem; margin: 0 auto; }
+.landing .l-logo { display: inline-flex; align-items: center; gap: .75rem; height: 3.6rem; padding: 0 1.4rem; border-radius: .9rem;
+  background: var(--ink); color: var(--background); font-family: var(--l-heading); font-weight: 800; font-size: 1.9rem; letter-spacing: -.03em;
+  box-shadow: -5px 5px 0 0 var(--primary); transition: transform .12s ease-out, box-shadow .12s ease-out; }
+.landing .l-logo:hover { transform: translate(1px, -1px); box-shadow: -6px 6px 0 0 var(--primary); }
+.landing .l-logo i { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 7px; background: var(--primary); color: var(--ink); }
+.landing .l-logo svg { width: 1.1rem; height: 1.1rem; }
+.landing .l-nav .l-btn { height: 3.6rem; padding: 0 1.8rem; font-size: 1.1rem; border-radius: .9rem; }
+.landing .l-links { display: flex; gap: 2.4rem; align-items: center; font-weight: 600; font-size: 1.12rem; }
+.landing .l-links a:hover { text-decoration: underline; text-underline-offset: 4px; }
+@media (max-width: 720px) {
+  .landing .l-links a { display: none; }
+  .landing .l-logo { height: 3rem; font-size: 1.5rem; border-radius: .75rem; }
+  .landing .l-nav .l-btn { height: 3rem; border-radius: .75rem; }
+}
+
+/* Hero */
+.landing .l-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(2rem, 5vw, 5rem); align-items: center;
+  padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 86rem; margin: 0 auto; min-height: calc(100vh - 6rem); }
+.landing .l-kicker { display: inline-block; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  background: var(--sky); border: 1.5px solid var(--ink); border-radius: .5rem; padding: .35rem .8rem; }
+.landing .l-hero h1 { font-size: clamp(2.8rem, 6.2vw, 5.6rem); line-height: .95; font-weight: 800; margin: 1.2rem 0 1.4rem; }
+.landing .l-hero h1 em { font-style: normal; color: var(--primary-strong); }
+.landing .l-lead { font-size: clamp(1.05rem, 1.4vw, 1.25rem); color: var(--muted-foreground); line-height: 1.55; max-width: 34rem; }
+.landing .l-ctas { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 2rem; }
+@media (max-width: 900px) { .landing .l-hero { grid-template-columns: 1fr; min-height: 0; } .landing .l-shot { margin: 1rem .5rem 0; } }
+
+/* Lo screenshot cliccabile, un po' storto */
+.landing .l-shot { position: relative; display: block; padding: 0; border: 0; background: none; text-align: left;
+  transform: rotate(-5deg); transition: transform .45s cubic-bezier(.2, .9, .3, 1.2); }
+.landing .l-shot:hover { transform: rotate(-2deg) translateY(-8px); }
+.l-frame { border-radius: 1rem; overflow: hidden; background: var(--card); border: 2px solid var(--ink); box-shadow: -12px 12px 0 0 var(--ink); }
+.l-bar { display: flex; gap: .4rem; align-items: center; padding: .6rem .8rem; border-bottom: 2px solid var(--ink); background: var(--sidebar); }
+.l-bar b { width: .7rem; height: .7rem; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--card); }
+.l-bar b:nth-child(1) { background: var(--primary); }
+.l-bar b:nth-child(2) { background: var(--sun); }
+.l-bar span { margin-left: .6rem; font-size: .75rem; font-weight: 600; color: var(--muted-foreground); background: var(--card);
+  border: 1.5px solid var(--ink); border-radius: .5rem; padding: .1rem .7rem; }
+.l-frame img { display: block; width: 100%; height: auto; }
+.landing .l-sticker { position: absolute; right: -1.5rem; top: -2.5rem; display: grid; place-items: center; text-align: center;
+  width: 7.5rem; height: 7.5rem; border-radius: 50%; background: var(--sun); border: 2px solid var(--ink); box-shadow: -4px 4px 0 0 var(--ink);
+  font-family: var(--l-heading); font-weight: 800; font-size: 1rem; line-height: 1.05; transform: rotate(12deg);
+  transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); pointer-events: none; }
+.landing .l-shot:hover .l-sticker { transform: rotate(-4deg) scale(1.08); }
+
+/* Sezioni sotto: segnaposto per le informazioni che arriveranno */
+.landing .l-more { padding: 3rem clamp(1rem, 4vw, 3rem) 5rem; max-width: 80rem; margin: 0 auto; scroll-margin-top: 1rem; }
+.landing .l-more > h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; margin-bottom: 1.2rem; }
+.landing .l-soon-grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.landing .l-soon { border: 2px dashed #c9b89c; border-radius: 1.2rem; padding: 1.4rem; color: var(--muted-foreground); background: rgba(255, 255, 255, .45); }
+.landing .l-soon h3 { color: var(--ink); font-size: 1.1rem; font-weight: 800; margin-bottom: .35rem; }
+.landing .l-soon small { display: inline-block; font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em;
+  margin-bottom: .6rem; color: var(--primary-strong); }
+
+/* Ingresso nell'app: il clone dello schermo vola a tutta pagina sopra una tenda color crema */
+.l-flyer { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }
+.l-flyer .l-frame { position: relative; box-shadow: none; }
+.l-flyer .l-bar { position: absolute; left: 0; top: 0; z-index: 1; transform-origin: 0 0; }
+.l-curtain { position: fixed; inset: 0; z-index: 45; background: var(--background); pointer-events: none; opacity: 0; }

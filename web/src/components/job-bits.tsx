@@ -12,7 +12,7 @@ export function ScoreBadge({ score, className }: { score: number; className?: st
     <span
       title={`Compatibilità ${score} su 100`}
       className={cn(
-        'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-lg border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
+        'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-[7px] border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
         tone,
         className,
       )}
@@ -57,7 +57,7 @@ const STATUS_TONE: Record<Status, string> = {
 
 export function StatusBadge({ status }: { status: Status }) {
   return (
-    <Badge className={cn('h-6 rounded-full border-[1.5px] border-ink px-2.5 text-ink', STATUS_TONE[status])}>
+    <Badge className={cn('h-6 rounded-[6px] border-[1.5px] border-ink px-2.5 text-ink', STATUS_TONE[status])}>
       {STATUS_LABEL[status]}
     </Badge>
   )
@@ -72,8 +72,8 @@ export function SectorTag({ sector, withLabel = false, className }: { sector: st
       title={label}
       style={{ backgroundColor: s.color }}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1 rounded-md border border-ink text-ink',
-        withLabel ? 'h-6 rounded-full px-2 text-xs font-medium' : 'size-5 justify-center',
+        'inline-flex shrink-0 items-center gap-1 rounded-[5px] border border-ink text-ink',
+        withLabel ? 'h-6 rounded-[6px] px-2 text-xs font-medium' : 'size-5 justify-center',
         className,
       )}
     >

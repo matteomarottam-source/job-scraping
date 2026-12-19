@@ -43,10 +43,10 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
         </p>
       </div>
       <div className="hidden shrink-0 items-center gap-2 md:flex">
-        <Badge variant="secondary" className="h-6 rounded-full px-2.5 font-medium">
+        <Badge variant="secondary" className="h-6 rounded-[6px] px-2.5 font-medium">
           {LEVEL_LABEL[job.level]}
         </Badge>
-        <Badge variant="secondary" className="hidden h-6 rounded-full px-2.5 font-medium lg:inline-flex">
+        <Badge variant="secondary" className="hidden h-6 rounded-[6px] px-2.5 font-medium lg:inline-flex">
           {TRACK_LABEL[job.track]}
         </Badge>
       </div>

@@ -14,7 +14,7 @@ export function AppSidebar() {
   const s = data?.byStatus
   const active = s ? s.shortlisted + s.prepared + s.applied + s.interview + s.offer : 0
   const nav = [
-    { to: '/', label: 'Oggi', icon: House, count: undefined, match: (p: string) => p === '/' },
+    { to: '/oggi', label: 'Oggi', icon: House, count: undefined, match: (p: string) => p === '/oggi' },
     { to: '/offerte', label: 'Offerte', icon: Inbox, count: s?.new, match: (p: string) => p.startsWith('/offerte') },
     {
       to: '/candidature', label: 'Candidature', icon: BriefcaseBusiness, count: active,
@@ -34,7 +34,7 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
-              <NavLink to="/" aria-label="jobhunt, vai a Oggi">
+              <NavLink to="/oggi" aria-label="jobhunt, vai a Oggi">
                 <span className="flex h-10 items-center gap-2 rounded-lg bg-ink px-3.5 font-heading text-lg font-extrabold tracking-tight text-background shadow-[-3px_3px_0_0_var(--primary)] group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
                   <span className="flex size-4 items-center justify-center rounded-[5px] bg-primary text-ink" aria-hidden>
                     <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
@@ -57,7 +57,7 @@ export function AppSidebar() {
                     asChild
                     isActive={item.match(pathname)}
                     tooltip={item.label}
-                    className="h-10 rounded-full border-[1.5px] border-transparent px-3 font-medium hover:bg-white/60 data-active:border-ink data-active:bg-white data-active:font-semibold data-active:shadow-[-2px_2px_0_0_var(--ink)]"
+                    className="h-10 rounded-[10px] border-[1.5px] border-transparent px-3 font-medium hover:bg-white/60 data-active:border-ink data-active:bg-white data-active:font-semibold data-active:shadow-[-2px_2px_0_0_var(--ink)]"
                   >
                     <NavLink to={item.to}>
                       <item.icon />

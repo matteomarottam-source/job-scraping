@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, Outlet, Route, Routes } from 'react-router'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -9,6 +9,7 @@ import { ThemeProvider } from '@/lib/theme'
 import { ApplicationsPage } from '@/pages/applications'
 import { HomePage } from '@/pages/home'
 import { JobPage } from '@/pages/job'
+import { LandingPage } from '@/pages/landing'
 import { OffersPage } from '@/pages/offers'
 import { SettingsPage } from '@/pages/settings'
 
@@ -18,23 +19,33 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider delayDuration={300}>
           <BrowserRouter>
-            <SidebarProvider>
-              <AppSidebar />
-              <SidebarInset>
-                <Routes>
-                  <Route path="/" element={<HomePage />} />
-                  <Route path="/offerte" element={<OffersPage />} />
-                  <Route path="/offerte/:id" element={<JobPage />} />
-                  <Route path="/candidature" element={<ApplicationsPage />} />
-                  <Route path="/impostazioni" element={<SettingsPage />} />
-                  <Route path="*" element={<HomePage />} />
-                </Routes>
-              </SidebarInset>
-            </SidebarProvider>
+            <Routes>
+              {/* La landing sta su / e occupa tutta la pagina; l'app, con la sidebar, parte da /oggi */}
+              <Route path="/" element={<LandingPage />} />
+              <Route element={<AppShell />}>
+                <Route path="/oggi" element={<HomePage />} />
+                <Route path="/offerte" element={<OffersPage />} />
+                <Route path="/offerte/:id" element={<JobPage />} />
+                <Route path="/candidature" element={<ApplicationsPage />} />
+                <Route path="/impostazioni" element={<SettingsPage />} />
+                <Route path="*" element={<HomePage />} />
+              </Route>
+            </Routes>
           </BrowserRouter>
           <Toaster position="bottom-right" richColors={false} closeButton />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
+  )
+}
+
+function AppShell() {
+  return (
+    <SidebarProvider>
+      <AppSidebar />
+      <SidebarInset>
+        <Outlet />
+      </SidebarInset>
+    </SidebarProvider>
   )
 }

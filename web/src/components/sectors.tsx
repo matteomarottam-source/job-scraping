@@ -37,7 +37,7 @@ export function SectorChips({ status, value, onChange }: { status: string; value
             aria-pressed={on}
             onClick={() => onChange(on ? '' : c.key)}
             className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-full border-[1.5px] border-ink pr-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
+              'inline-flex h-9 items-center gap-2 rounded-[9px] border-[1.5px] border-ink pr-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
               c.key ? 'pl-1' : 'pl-3',
               on
                 ? 'bg-ink text-white shadow-[-2px_2px_0_0_var(--primary)]'
@@ -48,13 +48,13 @@ export function SectorChips({ status, value, onChange }: { status: string; value
               <span
                 aria-hidden
                 style={{ backgroundColor: st.color }}
-                className="flex size-6 items-center justify-center rounded-full border border-ink text-ink"
+                className="flex size-6 items-center justify-center rounded-[6px] border border-ink text-ink"
               >
                 <st.icon className="size-3.5" />
               </span>
             )}
             {c.key === 'passioni' && (
-              <span aria-hidden className="flex size-6 items-center justify-center rounded-full border border-ink bg-[#ffc2d1] text-ink">
+              <span aria-hidden className="flex size-6 items-center justify-center rounded-[6px] border border-ink bg-[#ffc2d1] text-ink">
                 <Heart className="size-3.5" />
               </span>
             )}
