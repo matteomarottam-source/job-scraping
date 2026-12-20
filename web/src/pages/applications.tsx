@@ -10,15 +10,21 @@ import { Page, PageHeader } from '@/components/page'
 import { useMove } from '@/lib/actions'
 import { useAgentName, useJobs, useOverview, useQueueSpot, useTailor, useTailorAll, useTailorQueue, useTasks } from '@/lib/api'
 import { ago, place } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 import { cn } from '@/lib/utils'
 
-const STAGES: { key: string; label: string; statuses: Status[]; empty: string }[] = [
+const ALL_STAGES: { key: string; label: string; statuses: Status[]; empty: string }[] = [
   { key: 'shortlisted', label: 'Da preparare', statuses: ['shortlisted'], empty: 'Scegli le offerte che ti interessano in Offerte: arrivano qui.' },
   { key: 'prepared', label: 'Pronte da inviare', statuses: ['prepared'], empty: 'Quando un pacchetto è pronto, lo trovi qui da rileggere e inviare.' },
   { key: 'applied', label: 'Inviate', statuses: ['applied'], empty: 'Le candidature inviate in attesa di risposta.' },
   { key: 'interview', label: 'Colloqui', statuses: ['interview'], empty: 'Qui finiscono le aziende che ti chiamano.' },
   { key: 'closed', label: 'Esito', statuses: ['offer', 'rejected'], empty: 'Offerte ricevute e candidature chiuse.' },
 ]
+// Web version: no packages yet, so nothing is ever "ready to send": you apply straight from your choices.
+const STAGES = WEB
+  ? ALL_STAGES.filter((st) => st.key !== 'prepared')
+    .map((st) => (st.key === 'shortlisted' ? { ...st, label: 'Da inviare' } : st))
+  : ALL_STAGES
 
 export function ApplicationsPage() {
   const [params, setParams] = useSearchParams()
@@ -35,7 +41,7 @@ export function ApplicationsPage() {
 
   return (
     <Page>
-      <PageHeader title="Candidature" description="Ogni offerta scelta passa da qui: prepara, invia, segui la risposta." />
+      <PageHeader title="Candidature" description={`Ogni offerta scelta passa da qui: ${WEB ? 'candidati' : 'prepara, invia'}, segui la risposta.`} />
 
       <nav aria-label="Fasi" className="-mx-1 overflow-x-auto pb-1">
         <ol className="flex min-w-max items-center gap-1 px-1">
@@ -68,7 +74,7 @@ export function ApplicationsPage() {
         </ol>
       </nav>
 
-      {stage.key === 'shortlisted' && <QueueBar />}
+      {stage.key === 'shortlisted' && !WEB && <QueueBar />}
 
       <div className="mt-6">
         {isLoading ? (
@@ -150,7 +156,11 @@ function ApplicationCard({ job }: { job: JobSummary }) {
   let actions: React.ReactNode = null
   switch (job.status) {
     case 'shortlisted':
-      if (task || spot === 'running') {
+      if (WEB) {
+        // no packages online yet: you apply with your own CV
+        hint = 'Candidati sul sito dell’azienda, poi segnala come inviata'
+        actions = <Button asChild variant="outline"><Link to={`/offerte/${job.id}`}>Apri</Link></Button>
+      } else if (task || spot === 'running') {
         hint = (
           <span className="flex items-center gap-1.5 text-primary-strong">
             <Loader2 className="size-3.5 animate-spin" /> {agent} sta preparando il pacchetto…

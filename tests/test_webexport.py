@@ -91,6 +91,9 @@ def test_export_files_and_nothing_personal(tmp_path):
     for private in ("PRIVATE NOTE", "interview", '"status"', '"notes"', '"score"', '"reasons"', '"flags"'):
         assert private not in everything
     assert "Python, LLM" not in (out / "index.json").read_text()  # descriptions only in jobs/
+    # the settings page's choices, and the code's defaults (never the collector's own settings.json)
+    assert index["tracks"] == prefs.TRACKS and index["languages"] == prefs.LANGUAGES
+    assert index["defaults"] == prefs.Prefs().to_dict()
 
 
 def test_export_is_repeatable_and_drops_closed_postings(tmp_path):

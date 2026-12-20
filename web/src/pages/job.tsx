@@ -27,6 +27,7 @@ import {
   useAgentName, useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
 } from '@/lib/api'
 import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 import { cn } from '@/lib/utils'
 
 export function JobPage() {
@@ -122,19 +123,26 @@ export function JobPage() {
 }
 
 // ---------------------------------------------------------------- progress
-const JOURNEY: { label: string; statuses: Status[] }[] = [
-  { label: 'Valuta', statuses: ['new'] },
-  { label: 'Prepara', statuses: ['shortlisted'] },
-  { label: 'Invia', statuses: ['prepared'] },
-  { label: 'In attesa', statuses: ['applied'] },
-  { label: 'Colloquio', statuses: ['interview', 'offer'] },
-]
+const JOURNEY: { label: string; statuses: Status[] }[] = WEB
+  ? [ // web version: no package to prepare, you apply straight away
+      { label: 'Valuta', statuses: ['new'] },
+      { label: 'Invia', statuses: ['shortlisted', 'prepared'] },
+      { label: 'In attesa', statuses: ['applied'] },
+      { label: 'Colloquio', statuses: ['interview', 'offer'] },
+    ]
+  : [
+      { label: 'Valuta', statuses: ['new'] },
+      { label: 'Prepara', statuses: ['shortlisted'] },
+      { label: 'Invia', statuses: ['prepared'] },
+      { label: 'In attesa', statuses: ['applied'] },
+      { label: 'Colloquio', statuses: ['interview', 'offer'] },
+    ]
 
 function Journey({ status }: { status: Status }) {
   if (status === 'ignored' || status === 'rejected') return null
   const current = JOURNEY.findIndex((s) => s.statuses.includes(status))
   return (
-    <ol className="mt-8 grid grid-cols-5 gap-2" aria-label="Avanzamento">
+    <ol className={cn('mt-8 grid gap-2', JOURNEY.length === 5 ? 'grid-cols-5' : 'grid-cols-4')} aria-label="Avanzamento">
       {JOURNEY.map((s, i) => (
         <li key={s.label} aria-current={i === current ? 'step' : undefined}>
           <div className={cn('h-1.5 rounded-full', i <= current ? 'bg-primary' : 'bg-muted')} />
@@ -179,7 +187,9 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
     switch (job.status) {
       case 'new':
         title = 'Ti interessa questa offerta?'
-        text = 'Se sì, la sposti in Candidature e prepari il pacchetto. Se no, scartala: puoi sempre recuperarla.'
+        text = WEB
+          ? 'Se sì, la sposti in Candidature e ti candidi. Se no, scartala: puoi sempre recuperarla.'
+          : 'Se sì, la sposti in Candidature e prepari il pacchetto. Se no, scartala: puoi sempre recuperarla.'
         buttons = (
           <>
             <Button variant="outline" size="xl" onClick={() => move(job, 'ignored')}><X data-icon="inline-start" /> Scarta</Button>
@@ -188,7 +198,18 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
         )
         break
       case 'shortlisted':
-        if (!job.description) {
+        if (WEB) {
+          // no packages online yet: you apply with your own CV
+          icon = <Send />
+          title = 'Candidati sul sito'
+          text = 'Il pacchetto su misura (CV, lettera, risposte) arriva più avanti nella versione web. Per ora candidati con il tuo CV, poi segnala come inviata.'
+          buttons = (
+            <>
+              <Button asChild variant="outline" size="xl"><a href={applyUrl} target="_blank" rel="noreferrer">Vai alla candidatura <ExternalLink data-icon="inline-end" /></a></Button>
+              <Button size="xl" onClick={() => move(job, 'applied')}><Check data-icon="inline-start" /> Ho inviato</Button>
+            </>
+          )
+        } else if (!job.description) {
           icon = <AlertTriangle />
           title = 'Manca il testo dell’annuncio'
           text = 'Aprilo sul sito, copia tutta la descrizione e incollala qui sotto nella scheda Annuncio. Poi potrai preparare il pacchetto.'
@@ -316,6 +337,17 @@ function Posting({ job }: { job: JobDetail }) {
       <div className="min-w-0">
         {job.description ? (
           <div className="rounded-xl border bg-card p-6 text-[15px] leading-7 whitespace-pre-line">{job.description}</div>
+        ) : WEB ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>Testo dell’annuncio non disponibile</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Questa offerta è arrivata senza descrizione (succede con LinkedIn e Indeed): il punteggio viene solo dal titolo.{' '}
+                <a href={job.url} target="_blank" rel="noreferrer" className="font-medium text-primary-strong hover:underline">Apri l’annuncio</a>{' '}
+                per leggerlo.
+              </p>
+            </CardHeader>
+          </Card>
         ) : (
           <PasteDescription job={job} />
         )}

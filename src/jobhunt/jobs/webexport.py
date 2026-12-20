@@ -19,6 +19,7 @@ import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
+from .. import prefs
 from . import db
 from .score import SKILL_VOCAB, extract_facts
 from .sectors import SECTORS
@@ -60,8 +61,11 @@ def build(conn: sqlite3.Connection) -> tuple[dict, dict[str, dict]]:
             "employmentType": job.employment_type, "description": job.description,
         }
     last = conn.execute("SELECT MAX(finished) FROM runs").fetchone()[0]
+    # What the settings page offers (tracks, languages, the skills spotted at night) and the starting
+    # preferences of someone who has not saved their own yet.
     index = {"schema": SCHEMA, "updated": last, "count": len(summaries), "sectors": SECTORS,
-             "skills": SKILL_VOCAB, "jobs": summaries}
+             "skills": SKILL_VOCAB, "tracks": prefs.TRACKS, "languages": prefs.LANGUAGES,
+             "defaults": prefs.Prefs().to_dict(), "jobs": summaries}
     return index, details
 
 

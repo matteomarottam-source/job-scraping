@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/sidebar'
 import { TasksIndicator } from '@/components/tasks-indicator'
 import { useOverview } from '@/lib/api'
+import { WEB } from '@/lib/mode'
 
 export function AppSidebar() {
   const { data } = useOverview()
@@ -73,7 +74,7 @@ export function AppSidebar() {
       </SidebarContent>
 
       <SidebarFooter className="gap-3">
-        <TasksIndicator />
+        {!WEB && <TasksIndicator />}
         <div className="rounded-2xl bg-card p-3 brut group-data-[collapsible=icon]:hidden">
           <div className="flex items-baseline justify-between text-xs">
             <span className="text-muted-foreground">Inviate questa settimana</span>

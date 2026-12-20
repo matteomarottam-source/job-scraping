@@ -7,7 +7,9 @@
     "start": "npm run build && node --disable-warning=ExperimentalWarning --import tsx server/index.ts",
     "serve": "node --disable-warning=ExperimentalWarning --import tsx server/index.ts",
     "dev": "concurrently -k -n api,ui -c blue,green \"node --disable-warning=ExperimentalWarning --watch --import tsx server/index.ts --no-browser\" \"vite\"",
+    "dev:web": "vite --mode web --port 5174",
     "build": "tsc -b && vite build",
+    "build:web": "tsc -b && vite build --mode web --outDir dist-web",
     "test": "vitest run",
     "lint": "oxlint"
   },
