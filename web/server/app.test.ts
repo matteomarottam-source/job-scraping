@@ -242,6 +242,7 @@ describe('settings and profile', () => {
 
   it('builds the profile from an uploaded CV, then asks and takes answers', async () => {
     const runs: string[] = []
+    const markers: unknown[] = []
     const runner = new TaskRunner(root, {
       collect: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
       tailor: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
@@ -251,6 +252,8 @@ describe('settings and profile', () => {
       },
       onboard: () => {
         runs.push('onboard')
+        const marker = path.join(root, 'onboarding', 'cv_aggiornato.json')
+        markers.push(fs.existsSync(marker) ? JSON.parse(fs.readFileSync(marker, 'utf8')) : null)
         // what the agent writes: the profile, the proposed preferences and its questions
         const script = `const fs=require('fs');const p=require('path');const r=${JSON.stringify(root)};
           fs.mkdirSync(p.join(r,'cv','master'),{recursive:true});
@@ -295,6 +298,51 @@ describe('settings and profile', () => {
     expect(fs.readFileSync(path.join(root, 'onboarding', 'answers.md'), 'utf8')).toContain('## Quando ti laurei?\n\nMarzo 2027')
     expect(runs.at(-1)).toBe('onboard')
     await new Promise((r) => setTimeout(r, 500))
+
+    // a newer CV on top of an existing profile: marked as an update, the old questions go,
+    // and the marker is gone once the round has finished
+    fs.writeFileSync(path.join(root, 'onboarding', 'questions.json'), JSON.stringify([{ id: 'old', question: 'Vecchia?' }]))
+    const newer = new FormData()
+    newer.append('file', new File(['%PDF-1.4'], 'CV 2026.pdf'))
+    await app.request('http://localhost/api/profile/cv', { method: 'POST', headers: { 'x-jobhunt': '1' }, body: newer })
+    expect(markers[0]).toBeNull() // the first CV builds the profile from scratch
+    expect(markers.at(-1)).toMatchObject({ file: expect.stringMatching(/^cv_.*\.pdf$/) })
+    await new Promise((r) => setTimeout(r, 800))
+    expect(fs.existsSync(path.join(root, 'onboarding', 'cv_aggiornato.json'))).toBe(false)
+
+    // someone else's CV: start over, everything archived and nothing deleted
+    const reset = await (await app.request('http://localhost/api/profile/reset', { method: 'POST', headers: H })).json()
+    expect(reset).toMatchObject({ hasMaster: false, cvFile: null, questions: [], answered: 0, running: false, lastFailed: false })
+    const arch = path.join(root, reset.archived)
+    expect(reset.archived).toMatch(/^archivio[/\\]profilo_\d{8}_\d{6}$/)
+    expect(fs.existsSync(path.join(arch, 'cv', 'master', 'master_profile.yaml'))).toBe(true)
+    expect(fs.readFileSync(path.join(arch, 'onboarding', 'answers.md'), 'utf8')).toContain('Marzo 2027')
+    expect(fs.readdirSync(path.join(arch, 'cv', 'originali')).length).toBeGreaterThan(0)
+    // preferences only the agent had proposed go too (archived)
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'settings.json'), 'utf8'))).toEqual({})
+    expect(JSON.parse(fs.readFileSync(path.join(arch, 'settings.json'), 'utf8'))).toMatchObject({ roles: ['consulting'] })
+    await new Promise((r) => setTimeout(r, 300))
+  })
+
+  it('keeps the preferences the user saved when starting over', async () => {
+    const runner = new TaskRunner(root, {
+      collect: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      tailor: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      rescore: () => ({ cmd: process.execPath, args: ['-e', ''], json: false }),
+      onboard: () => ({ cmd: process.execPath, args: ['-e', 'setTimeout(()=>{},2000)'], json: false }),
+    })
+    const { app } = setup({ runner, agentAvailable: () => true, loadPrefs: async () => DUMP })
+    fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ agent: 'codex', roles: ['data'], saved_by_user: true }))
+    fs.mkdirSync(path.join(root, 'onboarding'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'onboarding', 'cv.txt'), 'cv')
+    await app.request('http://localhost/api/profile/onboard', { method: 'POST', headers: H })
+    const busy = await app.request('http://localhost/api/profile/reset', { method: 'POST', headers: H })
+    expect(busy.status).toBe(409)
+    await new Promise((r) => setTimeout(r, 2300))
+    const ok = await app.request('http://localhost/api/profile/reset', { method: 'POST', headers: H })
+    expect(ok.status).toBe(200)
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'settings.json'), 'utf8'))).toMatchObject({ roles: ['data'], saved_by_user: true })
+    await new Promise((r) => setTimeout(r, 300))
   })
 })
 

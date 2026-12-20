@@ -8,12 +8,16 @@ import {
 import type { AgentInfo, Prefs, SettingsData, Track } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Page, PageHeader } from '@/components/page'
 import {
-  useAgentName, useProfile, useSaveSettings, useSendAnswers, useSettings, useStartOnboard, useTasks, useUploadCv,
+  useAgentName, useProfile, useResetProfile, useSaveSettings, useSendAnswers, useSettings, useStartOnboard, useTasks,
+  useUploadCv,
 } from '@/lib/api'
 import { SECTORS, SECTOR_LABEL, countryName } from '@/lib/format'
 import { sectorStyle } from '@/lib/sector-style'
@@ -72,7 +76,7 @@ function ProfileCard() {
       />
       <Button variant={p.hasMaster ? 'outline' : 'default'} size="xl" disabled={upload.isPending || p.running} onClick={() => input.current?.click()}>
         {upload.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <FileUp data-icon="inline-start" />}
-        {p.cvFile ? 'Carica un CV aggiornato' : 'Carica il CV'}
+        {p.hasMaster ? 'Carica un CV aggiornato' : 'Carica il CV'}
       </Button>
     </>
   )
@@ -99,7 +103,16 @@ function ProfileCard() {
             </div>
           </div>
         ) : p.questions.length ? (
-          <Interview questions={p.questions} />
+          <>
+            <Interview questions={p.questions} />
+            {p.hasMaster && (
+              <div className="mt-6 flex flex-wrap items-center gap-3 border-t pt-5">
+                <span className="flex-1 text-sm text-muted-foreground">Hai caricato un CV vecchio o quello sbagliato?</span>
+                {uploader}
+                <ResetProfile />
+              </div>
+            )}
+          </>
         ) : !p.hasMaster ? (
           <div
             onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
@@ -124,6 +137,10 @@ function ProfileCard() {
             <Button variant="outline" size="xl" disabled={start.isPending} onClick={() => start.mutate()}>
               <MessageCircleQuestion data-icon="inline-start" /> Altre domande
             </Button>
+            <div className="flex w-full flex-wrap items-center gap-3 border-t pt-4">
+              <span className="flex-1 text-sm text-muted-foreground">Hai caricato il CV di un’altra persona?</span>
+              <ResetProfile />
+            </div>
           </div>
         )}
 
@@ -136,6 +153,45 @@ function ProfileCard() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** For a CV that is not the user's: profile, CVs and interview go to the archive, then one starts again. */
+function ResetProfile() {
+  const reset = useResetProfile()
+  const [open, setOpen] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="xl" className="text-[#8f1d14]">
+          <RotateCcw data-icon="inline-start" /> Ricomincia da zero
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Ricominciare da zero?</DialogTitle>
+          <DialogDescription>
+            Serve se hai caricato il CV di un’altra persona. Profilo, CV caricati, risposte alle domande e CV base
+            finiscono nella cartella archivio: non si perde niente, ma non verranno più usati. Poi carichi il tuo CV
+            e il profilo si costruisce da capo.
+          </DialogDescription>
+        </DialogHeader>
+        <p className="text-sm text-muted-foreground">
+          Hai solo una versione più recente del tuo CV? Allora usa <span className="font-medium text-foreground">Carica un CV aggiornato</span>:
+          tiene le tue risposte e corregge il profilo con i dati nuovi.
+        </p>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="outline">Annulla</Button></DialogClose>
+          <Button
+            variant="destructive" disabled={reset.isPending}
+            onClick={() => reset.mutate(undefined, { onSuccess: () => setOpen(false) })}
+          >
+            {reset.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
+            Ricomincia da zero
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

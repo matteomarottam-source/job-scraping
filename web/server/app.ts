@@ -205,7 +205,10 @@ export function createApp(opts: AppOptions) {
     if (t.kind === 'tailor') pump()
     // the interview proposed preferences: they apply until the user saves their own
     if (t.kind === 'onboard' && t.status === 'done' && home.applyProposedPrefs()) rescore()
-    if (t.kind === 'onboard' && t.status === 'done') pump() // the profile may have just been created
+    if (t.kind === 'onboard' && t.status === 'done') {
+      home.clearCvUpdate() // the new CV has been merged in
+      pump() // the profile may have just been created
+    }
   }
   const rescore = () => {
     if (!runner.running('rescore') && !runner.running('collect')) runner.startRescore()
@@ -448,8 +451,10 @@ export function createApp(opts: AppOptions) {
     return c.json(await settingsData())
   })
 
+  let resetAt = 0 // rounds from before "Ricomincia da zero" no longer count
   const profileState = (): ProfileState => {
-    const last = [...runner.tasks.values()].filter((t) => t.kind === 'onboard').sort((a, b) => b.started - a.started)[0]
+    const last = [...runner.tasks.values()].filter((t) => t.kind === 'onboard' && t.started >= resetAt)
+      .sort((a, b) => b.started - a.started)[0]
     return {
       hasMaster: home.hasMaster(), cvFile: home.cvFile(), questions: home.questions(), answered: home.answeredCount(),
       running: last?.status === 'running', lastFailed: last?.status === 'failed',
@@ -483,6 +488,8 @@ export function createApp(opts: AppOptions) {
     } catch (e) {
       throw new HTTPException(400, { message: e instanceof HTTPException ? e.message : 'Non riesco a leggere il CV' })
     }
+    // a profile already exists: this CV is newer, its facts win over the old ones
+    if (home.hasMaster()) home.markCvUpdate(path.basename(saved))
     startOnboard()
     return c.json(profileState())
   })
@@ -502,6 +509,16 @@ export function createApp(opts: AppOptions) {
   app.post('/api/profile/onboard', (c) => {
     startOnboard()
     return c.json(profileState())
+  })
+
+  // Start over, e.g. after uploading someone else's CV: everything moves to HOME/archivio, nothing is deleted.
+  app.post('/api/profile/reset', (c) => {
+    if (runner.running('onboard')) throw new HTTPException(409, { message: 'Aspetta che finisca il giro sul profilo, poi riprova' })
+    if (runner.running('tailor')) throw new HTTPException(409, { message: 'Aspetta che finisca il pacchetto in preparazione, poi riprova' })
+    const archived = home.resetProfile()
+    resetAt = Date.now()
+    rescore() // the preferences may have changed
+    return c.json({ ...profileState(), archived })
   })
 
   app.get('/api/tasks', (c) => c.json(runner.list()))

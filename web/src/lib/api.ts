@@ -261,6 +261,20 @@ export function useSendAnswers() {
   )
 }
 
+/** Moves profile, CVs and interview to HOME/archivio: for when someone else's CV was uploaded. */
+export function useResetProfile() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => request<ProfileState & { archived: string }>('/api/profile/reset', { method: 'POST', body: '{}' }),
+    onSuccess: ({ archived, ...state }) => {
+      qc.setQueryData(['profile'], state)
+      qc.invalidateQueries() // preferences, overview and scores may all have changed
+      toast.success('Profilo azzerato', { description: `Il vecchio profilo è in ${archived}. Ora carica il tuo CV.` })
+    },
+    onError: (e) => toast.error(e.message),
+  })
+}
+
 export function useStartOnboard() {
   return useProfileMutation(() => request<ProfileState>('/api/profile/onboard', { method: 'POST', body: '{}' }), 'Profilo in aggiornamento')
 }

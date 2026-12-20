@@ -21,7 +21,10 @@ Da leggere:
 - `HOME/onboarding/cv.txt`: il testo del CV caricato (se c'è anche un PDF in `HOME/cv/originali/`
   e sai leggerlo, puoi guardarlo per l'impaginazione, ma i fatti si prendono dal testo).
 - `HOME/onboarding/answers.md`: le risposte già date all'intervista (può mancare al primo giro).
-- `HOME/cv/master/master_profile.yaml`: il profilo, se esiste già (lo completi, non lo riscrivi).
+- `HOME/cv/master/master_profile.yaml`: il profilo, se esiste già (lo completi, non lo riscrivi,
+  salvo il caso del CV aggiornato qui sotto).
+- `HOME/onboarding/cv_aggiornato.json`, se esiste: l'utente ha caricato un CV nuovo al posto di
+  quello da cui era nato il profilo. Segui la sezione "CV aggiornato".
 - `cv/example/master_profile.yaml` e `cv/example/profiles/example.yaml` (nel progetto): il
   formato esatto da seguire, con i commenti.
 - `HOME/settings.json`, se esiste: le preferenze attuali.
@@ -34,6 +37,29 @@ Da leggere:
    mettilo con `confidential: true`.
 3. Profilo e CV in inglese; domande e messaggi all'utente in italiano, con il "tu".
 4. Scrivi solo dentro `HOME`. Non toccare il codice del progetto.
+
+## CV aggiornato
+
+Se esiste `HOME/onboarding/cv_aggiornato.json` (`{"date": "...", "file": "..."}`), il CV in
+`cv.txt` è più recente di quello da cui è nato il profilo. Di solito l'utente aveva caricato per
+sbaglio una versione vecchia. Prima di seguire la procedura, aggiorna il profilo così:
+
+- **Il CV nuovo vince.** Se il profilo e il CV nuovo non dicono la stessa cosa su date, titoli,
+  ruoli, aziende, stato della laurea (per esempio "in corso" diventato "conseguita"), voti,
+  competenze o lingue, correggi il profilo con il dato del CV nuovo.
+- **Le cose nuove si aggiungono**: esperienze, progetti, risultati e skill che prima non c'erano.
+- **Le risposte restano.** Ciò che viene da `answers.md` (numeri, dettagli STAR, cittadinanza,
+  disponibilità) è vero anche se nel CV non compare: non toglierlo. Se una risposta contraddice il
+  CV nuovo, tieni il dato più recente (le risposte hanno la data nel commento
+  `<!-- risposte del ... -->`, il CV quella del file); nel dubbio tieni il CV nuovo e chiedi.
+- **Non cancellare ciò che dal CV nuovo è sparito**: spesso si toglie solo per stare in una
+  pagina. Tienilo nel profilo, togli quell'item dal CV base se non serve più e segnalalo nel
+  messaggio finale.
+- Rifai `summary_fragments` e il CV base (`base.yaml`) sul profilo aggiornato.
+- Nel messaggio finale elenca in breve cosa hai corretto, cosa hai aggiunto e cosa è sparito dal
+  CV nuovo ma resta nel profilo.
+
+Non cancellare né modificare `cv_aggiornato.json`: lo toglie la dashboard quando hai finito.
 
 ## Procedura
 
@@ -93,4 +119,5 @@ ruoli che cerca, settori che ama, cittadinanza e permessi. Non ripetere domande 
 `answers.md`. Se il profilo è completo, scrivi `[]`.
 
 ### 5. Messaggio finale (italiano, breve)
-Cosa hai capito del profilo in due righe, quanti TODO restano e quante domande hai fatto.
+Cosa hai capito del profilo in due righe, quanti TODO restano e quante domande hai fatto (con un
+CV aggiornato, anche cosa è cambiato: vedi sopra).

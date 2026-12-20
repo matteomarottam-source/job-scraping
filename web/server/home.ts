@@ -83,6 +83,50 @@ export class Home {
     fs.rmSync(path.join(dir, 'questions.json'), { force: true }) // answered: the next round writes new ones
   }
 
+  /**
+   * A new CV replaces the one the profile was built from: the next onboarding round reads this marker
+   * and lets the new CV win over the old facts (see the onboard skill). Gone once a round has finished.
+   */
+  markCvUpdate(file: string) {
+    fs.mkdirSync(this.file('onboarding'), { recursive: true })
+    const day = new Date().toISOString().slice(0, 10)
+    fs.writeFileSync(this.file('onboarding', 'cv_aggiornato.json'), JSON.stringify({ date: day, file }, null, 2) + '\n')
+    fs.rmSync(this.file('onboarding', 'questions.json'), { force: true }) // they were about the old CV
+  }
+
+  clearCvUpdate() {
+    fs.rmSync(this.file('onboarding', 'cv_aggiornato.json'), { force: true })
+  }
+
+  /**
+   * Start over (e.g. someone else's CV was uploaded): the profile, the uploaded CVs, the interview and
+   * the base CV move to HOME/archivio/profilo_<time>/, nothing is deleted. Preferences only the agent
+   * proposed go too; the ones the user saved stay. Returns the archive folder, relative to HOME.
+   */
+  resetProfile(): string {
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '_').slice(0, 15)
+    const rel = path.join('archivio', `profilo_${stamp}`)
+    const dest = this.file(rel)
+    const move = (...parts: string[]) => {
+      const from = this.file(...parts)
+      if (!fs.existsSync(from)) return
+      const to = path.join(dest, ...parts)
+      fs.mkdirSync(path.dirname(to), { recursive: true })
+      fs.renameSync(from, to)
+    }
+    move('cv', 'master')
+    move('cv', 'originali')
+    move('onboarding')
+    move('output', 'base')
+    const settings = this.readSettings()
+    if (Object.keys(settings).length && !settings.saved_by_user) {
+      fs.mkdirSync(dest, { recursive: true })
+      fs.copyFileSync(this.file('settings.json'), path.join(dest, 'settings.json'))
+      this.writeSettings(settings.agent ? { agent: settings.agent } : {})
+    }
+    return rel
+  }
+
   answeredCount(): number {
     try {
       return (fs.readFileSync(this.file('onboarding', 'answers.md'), 'utf8').match(/^## /gm) ?? []).length
