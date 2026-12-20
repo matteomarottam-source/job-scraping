@@ -1,4 +1,4 @@
-// Starts the local app:  npm start  ->  http://127.0.0.1:8765
+// Starts the local app:  npm start  ->  http://jobhunt.localhost:8765 (listens on 127.0.0.1 only)
 // Serves the built React app (dist/) and the API. Use `npm run dev` while changing the UI.
 
 import { spawn } from 'node:child_process'
@@ -33,7 +33,8 @@ if (fs.existsSync(DIST)) {
 
 const port = Number(values.port)
 const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port }, () => {
-  const url = `http://127.0.0.1:${port}`
+  // browsers (and macOS) send every *.localhost name to this machine: the address bar reads "jobhunt"
+  const url = `http://jobhunt.localhost:${port}`
   console.log(`\n  jobhunt è aperto su ${url}  (Ctrl+C per chiudere)`)
   if (HOME !== ROOT) console.log(`  I tuoi dati sono in ${HOME}`)
   console.log('')

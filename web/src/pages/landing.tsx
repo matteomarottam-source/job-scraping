@@ -172,7 +172,7 @@ export function LandingPage() {
         </div>
         <button type="button" className="l-shot" ref={shot} onClick={enter} aria-label="Entra in jobhunt">
           <div className="l-frame">
-            <div className="l-bar" aria-hidden><b /><b /><b /><span>localhost:8765</span></div>
+            <div className="l-bar" aria-hidden><b /><b /><b /><span>jobhunt.localhost:8765/oggi</span></div>
             <img src={shotUrl} alt="" width={2000} height={1127} />
           </div>
           <span className="l-sticker" aria-hidden>Clicca<br />per<br />entrare</span>

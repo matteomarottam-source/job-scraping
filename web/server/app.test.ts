@@ -82,6 +82,8 @@ describe('api', () => {
   it('refuses foreign hosts and writes without the header', async () => {
     const { app } = setup()
     expect((await app.request('http://evil.com/api/jobs')).status).toBe(403)
+    expect((await app.request('http://jobhunt.localhost:8765/api/jobs')).status).toBe(200) // the name the browser shows
+    expect((await app.request('http://other.localhost/api/jobs')).status).toBe(403)
     const res = await app.request('http://localhost/api/jobs/1', { method: 'PATCH', body: JSON.stringify({ status: 'ignored' }) })
     expect(res.status).toBe(403)
     expect((await app.request('http://localhost/api/collect', { method: 'POST' })).status).toBe(403)

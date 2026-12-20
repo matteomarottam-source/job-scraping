@@ -21,6 +21,8 @@ import { TaskRunner, publicTask } from './tasks.ts'
 const DEFAULT_PASSIONS = ['sports', 'music', 'film']
 const CV_TYPES = /\.(pdf|tex|txt|md)$/i
 const MAX_CV_BYTES = 10 * 1024 * 1024
+/** The names the app answers to: jobhunt.localhost is what the browser shows (any *.localhost is this machine). */
+const LOCAL_HOSTS = new Set(['jobhunt.localhost', 'localhost', '127.0.0.1'])
 
 /** What `jobhunt-jobs prefs` prints: the preferences with defaults, and the choices for the page. */
 export interface PrefsDump {
@@ -241,8 +243,7 @@ export function createApp(opts: AppOptions) {
   })
 
   app.use('/api/*', async (c, next) => {
-    const host = new URL(c.req.url).hostname
-    if (host !== '127.0.0.1' && host !== 'localhost') return c.json({ error: 'solo locale' }, 403)
+    if (!LOCAL_HOSTS.has(new URL(c.req.url).hostname)) return c.json({ error: 'solo locale' }, 403)
     if (!['GET', 'HEAD'].includes(c.req.method) && c.req.header('x-jobhunt') !== '1') {
       return c.json({ error: 'header mancante' }, 403)
     }

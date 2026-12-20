@@ -72,7 +72,7 @@ Then open the app:
 npm start
 ```
 
-It opens at http://127.0.0.1:8765 and listens on your machine only. Press *Cerca nuove offerte* for the first
+It opens at http://jobhunt.localhost:8765 (the same as http://127.0.0.1:8765) and listens on your machine only. Press *Cerca nuove offerte* for the first
 collection (about 10 minutes).
 
 ## Daily use
