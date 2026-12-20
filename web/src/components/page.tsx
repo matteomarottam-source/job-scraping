@@ -1,16 +1,12 @@
 import type { ReactNode } from 'react'
 import { Separator } from '@/components/ui/separator'
-import { SidebarTrigger } from '@/components/ui/sidebar'
 
 export function PageHeader({ title, description, actions }: { title: ReactNode; description?: ReactNode; actions?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 pb-6">
-      <div className="flex min-w-0 items-start gap-3">
-        <SidebarTrigger className="-ml-1 mt-1 md:hidden" />
-        <div className="min-w-0">
-          <h1 className="font-heading text-3xl font-bold sm:text-5xl">{title}</h1>
-          {description && <p className="mt-2 text-base text-muted-foreground">{description}</p>}
-        </div>
+      <div className="min-w-0">
+        <h1 className="font-heading text-3xl font-bold sm:text-5xl">{title}</h1>
+        {description && <p className="mt-2 text-base text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

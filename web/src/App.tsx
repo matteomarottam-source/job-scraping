@@ -4,6 +4,7 @@ import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AppSidebar } from '@/components/app-sidebar'
+import { MobileNav } from '@/components/mobile-nav'
 import { queryClient } from '@/lib/api'
 import { ThemeProvider } from '@/lib/theme'
 import { ApplicationsPage } from '@/pages/applications'
@@ -32,7 +33,12 @@ export default function App() {
               </Route>
             </Routes>
           </BrowserRouter>
-          <Toaster position="bottom-right" richColors={false} closeButton />
+          <Toaster
+            position="bottom-right"
+            richColors={false}
+            closeButton
+            mobileOffset={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
+          />
         </TooltipProvider>
       </QueryClientProvider>
     </ThemeProvider>
@@ -43,9 +49,12 @@ function AppShell() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset>
+      {/* min-w-0: a wide child (the stage row) scrolls inside itself instead of widening the page;
+          on a phone the bottom padding keeps the last item clear of the tab bar */}
+      <SidebarInset className="min-w-0 pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0">
         <Outlet />
       </SidebarInset>
+      <MobileNav />
     </SidebarProvider>
   )
 }

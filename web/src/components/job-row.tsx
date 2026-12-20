@@ -38,6 +38,8 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           {job.title}
         </Link>
         <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          {/* phone: the score sits on this line, so the title gets the width */}
+          <ScoreBadge score={job.score} className="h-5 min-w-8 shrink-0 rounded-[5px] px-1 text-xs sm:hidden" />
           <SectorTag sector={job.sector} />
           <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
         </p>
@@ -53,13 +55,12 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
       <span className="hidden w-24 shrink-0 text-right text-xs text-muted-foreground lg:block">
         {ago(job.postedAt ?? job.firstSeen)}
       </span>
-      <ScoreBadge score={job.score} className="sm:hidden" />
       {(onInterested || onDiscard) && (
-        <div className="relative z-10 flex shrink-0 items-center gap-1">
+        <div className="relative z-10 flex shrink-0 items-center gap-1 max-sm:-mr-2">
           {onDiscard && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Scarta" onClick={onDiscard} className="text-muted-foreground hover:text-destructive">
+                <Button variant="ghost" size="icon" aria-label="Scarta" onClick={onDiscard} className="text-muted-foreground hover:text-destructive max-sm:size-11">
                   <X />
                 </Button>
               </TooltipTrigger>
@@ -69,7 +70,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           {onInterested && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Mi interessa" onClick={onInterested} className="text-muted-foreground hover:bg-primary hover:text-ink">
+                <Button variant="ghost" size="icon" aria-label="Mi interessa" onClick={onInterested} className="text-muted-foreground hover:bg-primary hover:text-ink max-sm:size-11">
                   <Check />
                 </Button>
               </TooltipTrigger>

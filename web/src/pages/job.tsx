@@ -65,9 +65,13 @@ export function JobPage() {
         <ArrowLeft data-icon="inline-start" /> Indietro
       </Button>
 
-      <header className="mt-4 flex flex-col gap-5 sm:flex-row sm:items-start">
-        <CompanyMark name={job.company} size="lg" />
-        <div className="min-w-0 flex-1">
+      {/* phone: logo and score share the first line, the title gets the full width below;
+          wider screens: logo, title, score side by side */}
+      <header className="mt-4 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-5 gap-y-4 sm:items-start">
+        <div className="col-start-1 row-start-1">
+          <CompanyMark name={job.company} size="lg" />
+        </div>
+        <div className="col-span-3 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
           <h1 className="text-2xl font-semibold text-balance sm:text-3xl">{job.title}</h1>
           <p className="mt-1.5 text-muted-foreground">
             <span className="font-medium text-foreground">{job.company}</span> · {place(job.location, job.countries)}
@@ -81,7 +85,7 @@ export function JobPage() {
             {!job.active && <Badge variant="destructive" className="h-6 rounded-[6px] px-2.5">Non più online</Badge>}
           </div>
         </div>
-        <div className="flex items-center gap-3 sm:flex-col sm:items-end">
+        <div className="col-start-3 row-start-1 flex items-center gap-3 sm:flex-col sm:items-end">
           <div className="text-right">
             <ScoreBadge score={job.score} className="h-10 min-w-14 text-lg" />
             <p className="mt-1 text-xs text-muted-foreground">compatibilità</p>
@@ -336,7 +340,7 @@ function Posting({ job }: { job: JobDetail }) {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
         {job.description ? (
-          <div className="rounded-xl border bg-card p-6 text-[15px] leading-7 whitespace-pre-line">{job.description}</div>
+          <div className="rounded-xl border bg-card p-4 text-[15px] leading-7 whitespace-pre-line sm:p-6">{job.description}</div>
         ) : WEB ? (
           <Card>
             <CardHeader>

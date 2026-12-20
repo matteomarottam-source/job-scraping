@@ -9,13 +9,14 @@ import { Kbd } from '@/components/ui/kbd'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { CollectButton } from '@/components/collect-button'
+import { CollectButton, DataUpdated } from '@/components/collect-button'
 import { JobRow } from '@/components/job-row'
 import { Page, PageHeader } from '@/components/page'
 import { SectorChips } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
 import { useJobs, type JobFilters } from '@/lib/api'
 import { LEVEL_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 
 const PAGE = 50
 const ANY = 'any'
@@ -93,7 +94,7 @@ export function OffersPage() {
             ? 'Decidi quali ti interessano. Quelle scelte passano in Candidature.'
             : view === 'ignored' ? 'Le offerte che hai scartato. Puoi sempre recuperarle.' : 'Tutte le offerte raccolte.'
         }
-        actions={<CollectButton />}
+        actions={WEB ? <DataUpdated /> : <CollectButton />}
       />
 
       <div className="flex flex-col gap-3">
@@ -203,10 +204,10 @@ export function OffersPage() {
               </EmptyMedia>
               <EmptyTitle>{active ? 'Nessuna offerta con questi filtri' : 'Niente da valutare'}</EmptyTitle>
               <EmptyDescription>
-                {active ? 'Prova ad allargare la ricerca.' : 'Hai visto tutto. Cerca nuove offerte per riempire la lista.'}
+                {active ? 'Prova ad allargare la ricerca.' : WEB ? 'Hai visto tutto. Ne arrivano di nuove ogni notte.' : 'Hai visto tutto. Cerca nuove offerte per riempire la lista.'}
               </EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>{!active && <CollectButton variant="default" />}</EmptyContent>
+            <EmptyContent>{!active && !WEB && <CollectButton variant="default" />}</EmptyContent>
           </Empty>
         )}
       </Card>

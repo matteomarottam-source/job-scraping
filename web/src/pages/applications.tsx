@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { AlertTriangle, ArrowRight, BriefcaseBusiness, Clock, Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import type { JobSummary, Status } from '@shared/types'
@@ -38,14 +39,19 @@ export function ApplicationsPage() {
   const items = stage.key === 'shortlisted' && data
     ? [...data.items].sort((a, b) => rank(a.id) - rank(b.id))
     : data?.items
+  const stagesRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    stagesRef.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [stage.key])
   const count = (s: (typeof STAGES)[number]) => s.statuses.reduce((n, st) => n + (overview?.byStatus[st] ?? 0), 0)
 
   return (
     <Page>
       <PageHeader title="Candidature" description={`Ogni offerta scelta passa da qui: ${WEB ? 'candidati' : 'prepara, invia'}, segui la risposta.`} />
 
-      <nav aria-label="Fasi" className="-mx-1 overflow-x-auto pb-1">
-        <ol className="flex min-w-max items-center gap-1 px-1">
+      {/* phone: the stages scroll sideways, edge to edge, and the chosen one is kept in view */}
+      <nav ref={stagesRef} aria-label="Fasi" className="-mx-4 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-1 sm:px-1">
+        <ol className="flex min-w-max items-center gap-1">
           {STAGES.map((s, i) => {
             const active = s.key === stage.key
             return (
@@ -120,7 +126,7 @@ function QueueBar() {
   const waiting = q.queue.length + (q.running ? 1 : 0)
   if (!waiting && !q.unprepared) return null
   return (
-    <Card className="mt-6 flex flex-row items-center gap-3 px-5 py-3.5">
+    <Card className="mt-6 flex flex-row flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
       {waiting ? <Loader2 className="size-4 shrink-0 animate-spin text-primary-strong" /> : <Sparkles className="size-4 shrink-0 text-primary-strong" />}
       <p className="min-w-0 flex-1 text-sm">
         {waiting ? (
@@ -136,7 +142,7 @@ function QueueBar() {
         )}
       </p>
       {q.unprepared > 0 && (
-        <Button variant={waiting ? 'outline' : 'default'} onClick={() => all.mutate()} disabled={all.isPending}>
+        <Button variant={waiting ? 'outline' : 'default'} className="w-full sm:w-auto" onClick={() => all.mutate()} disabled={all.isPending}>
           <Sparkles data-icon="inline-start" /> {waiting ? `Aggiungi le altre ${q.unprepared}` : `Prepara tutte (${q.unprepared})`}
         </Button>
       )}
@@ -240,10 +246,10 @@ function ApplicationCard({ job }: { job: JobSummary }) {
 
   return (
     <li>
-      <Card className="relative flex flex-row items-center gap-4 px-5 py-4 transition-colors hover:bg-accent/40">
+      <Card className="relative flex flex-row flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 transition-colors hover:bg-accent/40 sm:flex-nowrap sm:px-5">
         <CompanyMark name={job.company} />
         <div className="min-w-0 flex-1">
-          <Link to={`/offerte/${job.id}`} className="block truncate font-medium after:absolute after:inset-0">
+          <Link to={`/offerte/${job.id}`} className="line-clamp-2 font-medium after:absolute after:inset-0 sm:line-clamp-1">
             {job.title}
           </Link>
           <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
@@ -255,7 +261,10 @@ function ApplicationCard({ job }: { job: JobSummary }) {
           </p>
           {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>
-        <div className="relative z-10 flex shrink-0 items-center gap-2">{actions}</div>
+        {actions && (
+          // phone: the buttons get their own line under the title instead of squeezing it
+          <div className="relative z-10 flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">{actions}</div>
+        )}
       </Card>
     </li>
   )
