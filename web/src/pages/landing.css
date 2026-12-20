@@ -75,14 +75,26 @@
   transition: transform .3s cubic-bezier(.3, 1.6, .5, 1); pointer-events: none; }
 .landing .l-shot:hover .l-sticker { transform: rotate(-4deg) scale(1.08); }
 
-/* Sezioni sotto: segnaposto per le informazioni che arriveranno */
-.landing .l-more { padding: 3rem clamp(1rem, 4vw, 3rem) 5rem; max-width: 80rem; margin: 0 auto; scroll-margin-top: 1rem; }
-.landing .l-more > h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; margin-bottom: 1.2rem; }
-.landing .l-soon-grid { display: grid; gap: 1.2rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
-.landing .l-soon { border: 2px dashed #c9b89c; border-radius: 1.2rem; padding: 1.4rem; color: var(--muted-foreground); background: rgba(255, 255, 255, .45); }
-.landing .l-soon h3 { color: var(--ink); font-size: 1.1rem; font-weight: 800; margin-bottom: .35rem; }
-.landing .l-soon small { display: inline-block; font-weight: 700; font-size: .7rem; text-transform: uppercase; letter-spacing: .08em;
-  margin-bottom: .6rem; color: var(--primary-strong); }
+/* Sezioni sotto: come funziona, per chi è, perché fidarsi, invito finale */
+.landing .l-more { padding: 3.5rem clamp(1rem, 4vw, 3rem) 2.5rem; max-width: 86rem; margin: 0 auto; scroll-margin-top: 1rem; }
+.landing .l-more > h2 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; line-height: 1.1; margin: .9rem 0 1.6rem; max-width: 40rem; }
+.landing .l-steps, .landing .l-grid { display: grid; gap: 1.4rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .landing .l-steps, .landing .l-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .landing .l-steps, .landing .l-grid { grid-template-columns: 1fr; } }
+.landing .l-card { border: 2px solid var(--ink); border-radius: 1.2rem; padding: 1.4rem; background: var(--card); box-shadow: -6px 6px 0 0 var(--ink); }
+.landing .l-card h3 { font-size: 1.2rem; font-weight: 800; margin-bottom: .45rem; }
+.landing .l-card p { color: var(--muted-foreground); line-height: 1.55; }
+.landing .l-num { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: .6rem; margin-bottom: 1rem;
+  background: var(--primary); border: 1.5px solid var(--ink); font-family: var(--l-heading); font-weight: 800; font-size: 1.15rem; }
+.landing .l-steps li:last-child .l-num { background: var(--sun); }
+.landing .l-text { font-size: 1.1rem; line-height: 1.6; color: var(--muted-foreground); max-width: 46rem; margin: -.6rem 0 1.4rem; }
+.landing .l-chips { display: flex; flex-wrap: wrap; gap: .6rem; }
+.landing .l-chips li { height: 2.4rem; display: inline-flex; align-items: center; padding: 0 1rem; border-radius: .6rem;
+  background: var(--card); border: 1.5px solid var(--ink); font-weight: 600; }
+.landing .l-chips li:nth-child(-n+3) { background: var(--peach); }
+.landing .l-final { margin: 1rem auto 6rem; max-width: 86rem; padding: 3rem clamp(1rem, 4vw, 3rem); text-align: center;
+  display: grid; justify-items: center; gap: 1.6rem; }
+.landing .l-final h2 { font-size: clamp(1.8rem, 4vw, 3rem); font-weight: 800; line-height: 1.05; }
 
 /* Ingresso nell'app: il clone dello schermo vola a tutta pagina sopra una tenda color crema */
 .l-flyer { position: fixed; z-index: 50; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; will-change: transform; }

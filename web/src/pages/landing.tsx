@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent } from 'react'
 import { useNavigate } from 'react-router'
 import shotUrl from '@/assets/landing-app.webp'
+import { SECTORS, SECTOR_LABEL } from '@/lib/format'
 import './landing.css'
 
 // Landing: lo screenshot di "Oggi", un po' storto; cliccandolo lo schermo vola a tutta pagina e si entra nell'app (/oggi).
@@ -22,6 +23,21 @@ export function Wordmark() {
     </span>
   )
 }
+
+// Testi della landing: tutto viene dal README, niente promesse che l'app non mantiene.
+const STEPS: [string, string][] = [
+  ['Raccoglie', 'Scarica le offerte dai siti lavoro di circa 135 aziende, più LinkedIn e Indeed, senza login e con calma: una richiesta al secondo.'],
+  ['Valuta', 'Dà un punteggio a ogni offerta con regole chiare: ruolo, paese, lingue, competenze, date di inizio. Ogni punto ha la sua ragione scritta.'],
+  ['Prepara', 'Per le offerte che scegli scrive CV di una pagina, lettera, risposte ai moduli, messaggi per i recruiter e un report di compatibilità. In 3-5 minuti.'],
+  ['Tu invii', 'Rileggi, copi le risposte nel modulo dell\'azienda e segni l\'invio. Non manda niente da solo.'],
+]
+
+const PROMISES: [string, string][] = [
+  ['Niente inventato', 'Ogni riga del CV viene dal profilo che scrivi tu. Numeri inventati, competenze che non hai e dati riservati vengono scartati.'],
+  ['I dati restano tuoi', 'Offerte, profilo e candidature stanno in una cartella sul tuo computer. L\'app risponde solo da lì e non finiscono nel codice.'],
+  ['Nessuna chiave da pagare', 'Scrive con l\'abbonamento che hai già, tramite Claude Code. Codex e Gemini funzionano in via sperimentale.'],
+  ['Un comando e parti', 'Si installa con un comando su Mac o Windows. Carichi il CV, rispondi a qualche domanda e il profilo è pronto.'],
+]
 
 const EASE = {
   press: 'cubic-bezier(.3,0,.5,1)',
@@ -122,9 +138,9 @@ export function LandingPage() {
     curtain.remove()
   }
 
-  const toSection = (e: MouseEvent) => {
+  const toSection = (e: MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault()
-    document.getElementById('come-funziona')?.scrollIntoView({ behavior: 'smooth' })
+    document.querySelector(e.currentTarget.hash)?.scrollIntoView({ behavior: 'smooth' })
   }
 
   return (
@@ -136,7 +152,7 @@ export function LandingPage() {
         </a>
         <div className="l-links">
           <a href="#come-funziona" onClick={toSection}>Come funziona</a>
-          <a href="#come-funziona" onClick={toSection}>Per chi è</a>
+          <a href="#per-chi-e" onClick={toSection}>Per chi è</a>
           <button type="button" className="l-btn" onClick={enter}>Entra</button>
         </div>
       </nav>
@@ -164,13 +180,48 @@ export function LandingPage() {
       </header>
 
       <section className="l-more" id="come-funziona">
-        <h2>Qui, in futuro</h2>
-        <div className="l-soon-grid">
-          <div className="l-soon"><small>Sezione</small><h3>Come funziona</h3>Valuta, prepara, invia: i tre passi spiegati con un esempio.</div>
-          <div className="l-soon"><small>Sezione</small><h3>Per chi è</h3>Ingegneria, consulenza, sport, musica, cinema: i settori coperti.</div>
-          <div className="l-soon"><small>Sezione</small><h3>Privacy e costi</h3>Gira in locale, i tuoi dati restano tuoi, nessun abbonamento in più.</div>
-          <div className="l-soon"><small>Sezione</small><h3>Domande frequenti</h3>Installazione, agenti supportati, cosa fa e cosa non fa l'AI.</div>
+        <span className="l-kicker">Come funziona</span>
+        <h2>Quattro passi, l'ultimo è tuo.</h2>
+        <ol className="l-steps">
+          {STEPS.map(([title, text], i) => (
+            <li key={title} className="l-card">
+              <span className="l-num">{i + 1}</span>
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="l-more" id="per-chi-e">
+        <span className="l-kicker">Per chi è</span>
+        <h2>Per chi cerca un tirocinio o un primo lavoro in Europa.</h2>
+        <p className="l-text">
+          Di base guarda i ruoli in AI e data science. In Impostazioni scegli tu ruoli, paesi, lingue e settori:
+          ingegneria, consulenza, operations, finanza. Ogni offerta finisce in un settore, e quelli che ami
+          prendono un punto in più.
+        </p>
+        <ul className="l-chips">
+          {SECTORS.filter((s) => s !== 'other').map((s) => <li key={s}>{SECTOR_LABEL[s]}</li>)}
+        </ul>
+      </section>
+
+      <section className="l-more" id="perche-fidarsi">
+        <span className="l-kicker">Perché fidarsi</span>
+        <h2>Onesto con le aziende, tuo nei dati.</h2>
+        <div className="l-grid">
+          {PROMISES.map(([title, text]) => (
+            <div key={title} className="l-card">
+              <h3>{title}</h3>
+              <p>{text}</p>
+            </div>
+          ))}
         </div>
+      </section>
+
+      <section className="l-final">
+        <h2>Le offerte ci sono già. Scegli le tue.</h2>
+        <button type="button" className="l-btn" onClick={enter}>Entra in <Wordmark /> →</button>
       </section>
     </div>
   )
