@@ -1,8 +1,9 @@
 import type { Level, Status, Track } from '@shared/types'
+import { WEB } from '@/lib/mode'
 
 export const STATUS_LABEL: Record<Status, string> = {
   new: 'Da valutare',
-  shortlisted: 'Da preparare',
+  shortlisted: WEB ? 'Da inviare' : 'Da preparare', // web version: no packages to prepare yet
   prepared: 'Pronta da inviare',
   applied: 'Inviata',
   interview: 'Colloquio',

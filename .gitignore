@@ -26,6 +26,7 @@ tools/
 # App web
 web/node_modules/
 web/dist/
+web/dist-web/
 node_modules/
 
 # Screenshot e registrazioni di riferimento (dati personali)

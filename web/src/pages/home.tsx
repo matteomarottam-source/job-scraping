@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CollectButton } from '@/components/collect-button'
+import { CollectButton, DataUpdated } from '@/components/collect-button'
 import { JobRow } from '@/components/job-row'
 import { Page, PageHeader, SectionTitle } from '@/components/page'
 import { SectorGrid } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
 import { useJobs, useOverview, usePassions } from '@/lib/api'
 import { greeting, passionsTitle } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 
 export function HomePage() {
   const { data, isLoading } = useOverview()
@@ -42,18 +43,36 @@ export function HomePage() {
       hint: 'Scegli quelle che ti interessano: bastano pochi secondi l’una.',
       to: '/offerte', cta: 'Inizia a valutare',
     },
-    {
-      n: 2, icon: Sparkles, title: 'Prepara i pacchetti', count: s.shortlisted,
-      text: s.shortlisted === 1 ? 'offerta da preparare' : 'offerte da preparare',
-      hint: `${data.agent.short} scrive CV, lettera e risposte su misura.`,
-      to: '/candidature?fase=shortlisted', cta: 'Prepara',
-    },
-    {
-      n: 3, icon: Send, title: 'Invia', count: s.prepared,
-      text: s.prepared === 1 ? 'pacchetto pronto' : 'pacchetti pronti',
-      hint: 'Rileggi, candidati sul sito e segna come inviata.',
-      to: '/candidature?fase=prepared', cta: 'Rivedi e invia',
-    },
+    ...(WEB
+      ? [
+          // web version, no packages yet: choose, apply on the company's site, follow the answers
+          {
+            n: 2, icon: Send, title: 'Candidati', count: s.shortlisted,
+            text: s.shortlisted === 1 ? 'offerta scelta' : 'offerte scelte',
+            hint: 'Candidati sul sito dell’azienda con il tuo CV, poi segna come inviata.',
+            to: '/candidature?fase=shortlisted', cta: 'Candidati',
+          },
+          {
+            n: 3, icon: ListChecks, title: 'Segui le risposte', count: s.applied,
+            text: s.applied === 1 ? 'candidatura inviata' : 'candidature inviate',
+            hint: 'Aggiorna quando l’azienda risponde.',
+            to: '/candidature?fase=applied', cta: 'Vedi le inviate',
+          },
+        ]
+      : [
+          {
+            n: 2, icon: Sparkles, title: 'Prepara i pacchetti', count: s.shortlisted,
+            text: s.shortlisted === 1 ? 'offerta da preparare' : 'offerte da preparare',
+            hint: `${data.agent.short} scrive CV, lettera e risposte su misura.`,
+            to: '/candidature?fase=shortlisted', cta: 'Prepara',
+          },
+          {
+            n: 3, icon: Send, title: 'Invia', count: s.prepared,
+            text: s.prepared === 1 ? 'pacchetto pronto' : 'pacchetti pronti',
+            hint: 'Rileggi, candidati sul sito e segna come inviata.',
+            to: '/candidature?fase=prepared', cta: 'Rivedi e invia',
+          },
+        ]),
   ]
   const next = steps.find((st) => st.count > 0)?.n ?? 1
 
@@ -62,10 +81,10 @@ export function HomePage() {
       <PageHeader
         title={greeting()}
         description={today}
-        actions={<CollectButton />}
+        actions={WEB ? <DataUpdated /> : <CollectButton />}
       />
 
-      <SetupCard profileReady={data.profileReady} agent={data.agent} />
+      {!WEB && <SetupCard profileReady={data.profileReady} agent={data.agent} />}
 
       <Card className="overflow-hidden">
         <CardContent className="flex flex-col gap-6 p-6 sm:flex-row sm:items-center sm:p-8">
@@ -166,8 +185,10 @@ export function HomePage() {
             <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
               <FileCheck2 className="size-8 text-muted-foreground" />
               <p className="font-medium">Hai valutato tutte le offerte nuove</p>
-              <p className="text-sm text-muted-foreground">Cerca nuove offerte: le aziende ne pubblicano ogni giorno.</p>
-              <CollectButton variant="default" />
+              <p className="text-sm text-muted-foreground">
+                {WEB ? 'Le nuove offerte arrivano ogni notte: torna domani.' : 'Cerca nuove offerte: le aziende ne pubblicano ogni giorno.'}
+              </p>
+              {!WEB && <CollectButton variant="default" />}
             </CardContent>
           </Card>
         )}

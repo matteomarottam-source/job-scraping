@@ -3,7 +3,8 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check, CheckCircle2, FileUp, Globe, Heart, Loader2, MessageCircleQuestion, RotateCcw, Save, Terminal, TriangleAlert, X,
+  Check, CheckCircle2, Download, FileUp, Globe, HardDrive, Heart, Loader2, MessageCircleQuestion, RotateCcw, Save, Terminal,
+  TriangleAlert, Upload, X,
 } from 'lucide-react'
 import type { AgentInfo, Prefs, SettingsData, Track } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -16,10 +17,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { Page, PageHeader } from '@/components/page'
 import {
-  useAgentName, useProfile, useResetProfile, useSaveSettings, useSendAnswers, useSettings, useStartOnboard, useTasks,
-  useUploadCv,
+  useAgentName, useExportData, useImportData, useProfile, useResetProfile, useSaveSettings, useSendAnswers, useSettings,
+  useStartOnboard, useTasks, useUploadCv,
 } from '@/lib/api'
 import { SECTORS, SECTOR_LABEL, countryName } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 import { sectorStyle } from '@/lib/sector-style'
 import { cn } from '@/lib/utils'
 
@@ -44,12 +46,16 @@ export function SettingsPage() {
   const { data, isLoading, error } = useSettings()
   return (
     <Page>
-      <PageHeader title="Impostazioni" description="Il tuo profilo, l’agente AI che lavora per te e cosa stai cercando." />
+      <PageHeader
+        title="Impostazioni"
+        description={WEB ? 'Cosa stai cercando e i tuoi dati.' : 'Il tuo profilo, l’agente AI che lavora per te e cosa stai cercando.'}
+      />
       <div className="grid gap-6">
-        <ProfileCard />
+        {!WEB && <ProfileCard />}
         {isLoading && <Skeleton className="h-96" />}
         {error && <p className="text-destructive">Non riesco a leggere le impostazioni: {error.message}</p>}
         {data && <PrefsForm key={JSON.stringify(data.prefs)} data={data} />}
+        {WEB && <DataCard />}
       </div>
     </Page>
   )
@@ -246,7 +252,7 @@ function PrefsForm({ data }: { data: SettingsData }) {
 
   return (
     <>
-      <AgentCard agents={data.agents} value={p.agent} onChange={(v) => set('agent', v)} />
+      {!WEB && <AgentCard agents={data.agents} value={p.agent} onChange={(v) => set('agent', v)} />}
 
       <Card>
         <CardContent className="grid gap-6 p-6">
@@ -312,15 +318,24 @@ function PrefsForm({ data }: { data: SettingsData }) {
         <CardContent className="grid gap-6 p-6">
           <SectionHead icon={<Heart />} tone="bg-[#ffc2d1]" title="Settori e competenze" text="Un settore che ami vale +10, uno che ti piace +5. Le competenze danno punti quando compaiono nell’annuncio." />
           <SectorPicker love={p.sectors.love} like={p.sectors.like} onChange={(sectors) => set('sectors', sectors)} />
-          <Field label="Competenze da cercare negli annunci" hint="Parole come compaiono negli annunci: python, excel, cad, sql…">
+          <Field
+            label="Competenze da cercare negli annunci"
+            hint={WEB
+              ? 'Parole come compaiono negli annunci: python, excel, cad, sql… Online contano solo quelle dell’elenco che jobhunt cerca ogni notte.'
+              : 'Parole come compaiono negli annunci: python, excel, cad, sql…'}
+          >
             <TagInput value={p.skills} onChange={(v) => set('skills', v.map((x) => x.toLowerCase()))} placeholder="Aggiungi e premi Invio" />
           </Field>
-          <Field label="Ricerche su LinkedIn e Indeed" hint="Brevi, in inglese. Se lasci vuoto uso le ricerche predefinite.">
-            <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. strategy consulting intern" />
-          </Field>
-          <Field label="Paesi in cui cercare" hint="Se lasci vuoto uso quelli predefiniti.">
-            <CountryPicker compact value={p.search.countries} onChange={(countries) => set('search', { ...p.search, countries })} />
-          </Field>
+          {!WEB && (
+            <>
+              <Field label="Ricerche su LinkedIn e Indeed" hint="Brevi, in inglese. Se lasci vuoto uso le ricerche predefinite.">
+                <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. strategy consulting intern" />
+              </Field>
+              <Field label="Paesi in cui cercare" hint="Se lasci vuoto uso quelli predefiniti.">
+                <CountryPicker compact value={p.search.countries} onChange={(countries) => set('search', { ...p.search, countries })} />
+              </Field>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -374,6 +389,62 @@ function AgentCard({ agents, value, onChange }: { agents: AgentInfo[]; value: st
           })}
         </div>
       </CardContent>
+    </Card>
+  )
+}
+
+// ------------------------------------------------------------------ web version: your data in a file
+function DataCard() {
+  const exportData = useExportData()
+  const importData = useImportData()
+  const input = useRef<HTMLInputElement>(null)
+  const [file, setFile] = useState<File | null>(null)
+  return (
+    <Card>
+      <CardContent className="grid gap-5 p-6">
+        <SectionHead
+          icon={<HardDrive />} tone="bg-sun" title="I tuoi dati"
+          text="Preferenze, offerte scelte, candidature e note restano solo in questo browser. Scarica una copia ogni tanto: serve anche per passare a un altro dispositivo."
+        />
+        <div className="flex flex-wrap gap-3">
+          <Button size="lg" onClick={() => exportData.mutate()} disabled={exportData.isPending}>
+            {exportData.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+            Scarica i tuoi dati
+          </Button>
+          <Button variant="outline" size="lg" onClick={() => input.current?.click()} disabled={importData.isPending}>
+            {importData.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Upload data-icon="inline-start" />}
+            Carica un file salvato
+          </Button>
+          <input
+            ref={input} type="file" accept=".json,application/json" className="hidden" aria-hidden tabIndex={-1}
+            onChange={(e) => {
+              setFile(e.target.files?.[0] ?? null)
+              e.target.value = '' // the same file can be chosen again
+            }}
+          />
+        </div>
+      </CardContent>
+      <Dialog open={!!file} onOpenChange={(open) => !open && setFile(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Sostituire i dati di questo browser?</DialogTitle>
+            <DialogDescription>
+              Preferenze, stati e note di questo browser vengono sostituiti da quelli di {file?.name}. Se qui hai
+              qualcosa che non c’è nel file, scaricalo prima.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">Annulla</Button></DialogClose>
+            <Button
+              disabled={importData.isPending}
+              onClick={() => file && importData.mutate(file, { onSuccess: () => setFile(null) })}
+            >
+              {importData.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Upload data-icon="inline-start" />}
+              Sostituisci
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

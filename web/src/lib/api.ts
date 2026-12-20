@@ -4,10 +4,20 @@ import type {
   JobDetail, JobList, Overview, PackageText, Prefs, ProfileState, PublicTask, SectorCount, SettingsData, Status, TailorQueue,
 } from '@shared/types'
 import { DEFAULT_PASSIONS } from '@/lib/format'
+import { WEB } from '@/lib/mode'
 
 export class ApiError extends Error {}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  if (WEB) {
+    // web version: the same requests, answered in the browser (see lib/browser/backend.ts)
+    const { handle } = await import('./browser/backend')
+    try {
+      return (await handle(url, init)) as T
+    } catch (e) {
+      throw new ApiError(e instanceof Error ? e.message : 'Errore')
+    }
+  }
   const res = await fetch(url, {
     ...init,
     headers: { 'Content-Type': 'application/json', 'X-Jobhunt': '1', ...init?.headers },
@@ -245,6 +255,7 @@ function useProfileMutation<T>(fn: (arg: T) => Promise<ProfileState>, done: stri
 
 export function useUploadCv() {
   return useProfileMutation(async (file: File) => {
+    if (WEB) throw new ApiError('Nella versione web questa funzione arriva più avanti')
     const body = new FormData()
     body.append('file', file)
     const res = await fetch('/api/profile/cv', { method: 'POST', headers: { 'X-Jobhunt': '1' }, body })
@@ -277,4 +288,47 @@ export function useResetProfile() {
 
 export function useStartOnboard() {
   return useProfileMutation(() => request<ProfileState>('/api/profile/onboard', { method: 'POST', body: '{}' }), 'Profilo in aggiornamento')
+}
+
+// ------------------------------------------------------------------ web version: your data in a file
+const MAX_IMPORT_BYTES = 20 * 1024 * 1024
+
+/** Downloads preferences, statuses and notes as a JSON file (web version only). */
+export function useExportData() {
+  return useMutation({
+    mutationFn: async () => {
+      const { getArchive } = await import('./browser/backend')
+      const data = await getArchive().exportData()
+      const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `jobhunt-archivio-${data.exportedAt.slice(0, 10)}.json`
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      return Object.keys(data.jobs).length
+    },
+    onSuccess: (n) => toast.success('Archivio scaricato', { description: `${n} ${n === 1 ? 'offerta' : 'offerte'} con stato o note, più le preferenze.` }),
+    onError: (e) => toast.error(e.message),
+  })
+}
+
+/** Replaces this browser's data with an exported file (web version only). */
+export function useImportData() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (file: File) => {
+      if (file.size > MAX_IMPORT_BYTES) throw new ApiError('File troppo grande (massimo 20 MB)')
+      const { getArchive } = await import('./browser/backend')
+      try {
+        return await getArchive().importData(await file.text())
+      } catch (e) {
+        throw new ApiError(e instanceof Error ? e.message : 'Importazione non riuscita')
+      }
+    },
+    onSuccess: ({ jobs }) => {
+      qc.invalidateQueries()
+      toast.success('Archivio importato', { description: `${jobs} ${jobs === 1 ? 'offerta' : 'offerte'} con stato o note.` })
+    },
+    onError: (e) => toast.error(e.message),
+  })
 }

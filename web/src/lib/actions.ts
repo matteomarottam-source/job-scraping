@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import type { JobSummary, Status } from '@shared/types'
 import { useAgentName, useSetStatus } from '@/lib/api'
+import { WEB } from '@/lib/mode'
 
 const MESSAGES: Partial<Record<Status, string>> = {
   ignored: 'Offerta scartata',
@@ -14,7 +15,9 @@ const MESSAGES: Partial<Record<Status, string>> = {
 
 const message = (status: Status, hasDescription: boolean, agent: string) =>
   status === 'shortlisted'
-    ? hasDescription
+    ? WEB
+      ? 'In Candidature: candidati sul sito e segna come inviata'
+      : hasDescription
       ? `In Candidature: ${agent} prepara il pacchetto da solo`
       : `In Candidature: incolla il testo dell’annuncio e ${agent} lo prepara`
     : (MESSAGES[status] ?? 'Stato aggiornato')
