@@ -47,6 +47,22 @@ describe('api', () => {
     expect((await app.request('http://localhost/api/jobs?status=drop')).status).toBe(400)
   })
 
+  it('keeps applications whose ad was taken down or fell below the threshold', async () => {
+    const { app, db } = setup()
+    // Gamma (applied): the company closed the ad and new preferences dropped its score; Beta (new) dropped too
+    db.exec('UPDATE jobs SET active=0, keep=0 WHERE id=3; UPDATE jobs SET keep=0 WHERE id=2')
+    const applied = await (await app.request('http://localhost/api/jobs?status=applied')).json()
+    expect(applied.items.map((j: any) => [j.id, j.active])).toEqual([[3, false]])
+    const fresh = await (await app.request('http://localhost/api/jobs?status=new')).json()
+    expect(fresh.items.map((j: any) => j.id)).toEqual([1]) // untouched: closed or below threshold stay hidden
+    const withClosed = await (await app.request('http://localhost/api/jobs?status=new&closed=1')).json()
+    expect(withClosed.items.map((j: any) => j.id).sort()).toEqual([1, 4])
+    const ov = await (await app.request('http://localhost/api/overview')).json()
+    expect(ov.byStatus).toMatchObject({ new: 1, applied: 1 })
+    const sectors = await (await app.request('http://localhost/api/sectors?status=applied')).json()
+    expect(sectors).toEqual([{ sector: 'other', count: 1 }])
+  })
+
   it('filters by sector, with "passioni" = sport, music and film', async () => {
     const { app, db } = setup()
     db.exec("UPDATE jobs SET sector='sports' WHERE id=1; UPDATE jobs SET sector='film' WHERE id=3; UPDATE jobs SET sector='finance' WHERE id=2")
