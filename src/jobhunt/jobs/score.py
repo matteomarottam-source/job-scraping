@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date
 
-from ..prefs import RANK_POINTS, Prefs
+from ..prefs import DEFAULT_SKILLS, RANK_POINTS, Prefs
 from ..prefs import load as load_prefs
 from .location import best_tier, detect_countries, is_remote_text
 from .models import Job
@@ -201,17 +201,117 @@ def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None) -> 
     return rank is not None and (rank < 2 or level != "unknown")
 
 
-def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
-    p = prefs or load_prefs()
+# ---- facts and score ----------------------------------------------------------
+# A posting is judged in two steps. extract_facts() reads title, description and locations once and
+# keeps what is the same for every user (level, candidate tracks, countries, languages required,
+# PhD, years of experience...). score_facts() turns those facts into points with one user's
+# preferences. The web version computes the facts at night and the score in each user's browser;
+# assess() does both at once and gives the same result.
+
+# Skills spotted for everyone (the web version cannot know each user's own list at night).
+SKILL_VOCAB = list(dict.fromkeys(DEFAULT_SKILLS + [
+    "machine learning", "deep learning", "nlp", "computer vision", "tensorflow", "keras", "jax", "spark",
+    "pyspark", "airflow", "dbt", "snowflake", "databricks", "bigquery", "aws", "azure", "gcp", "docker",
+    "kubernetes", "mlops", "git", "linux", "fastapi", "flask", "django", "typescript", "javascript",
+    "react", "node", "java", "scala", "c++", "rust", "matlab", "simulink", "excel", "power bi",
+    "tableau", "looker", "a/b test", "experimentation", "forecasting", "time series", "optimization",
+    "reinforcement learning", "recommender", "vector database", "agentic", "mcp", "gemini", "anthropic",
+    "mistral", "llama", "vllm", "ollama", "numpy", "scipy", "matplotlib", "streamlit", "postgres", "mongodb",
+    "cad", "solidworks", "catia", "ansys", "abaqus", "cfd", "fea", "plc", "lean", "six sigma", "sap",
+    "supply chain", "project management", "agile", "scrum", "jira", "financial modeling", "valuation",
+    "powerpoint", "market research", "product management", "user research", "figma", "ux",
+]))
+
+_GRAD_DESC = re.compile(r"\b(recent graduates?|new grads?|0\s*[-–]\s*[12] years|no (prior )?experience required|"
+                        r"graduate program)", I)
+_EUROPE = re.compile(r"\b(europe|emea|eu)\b", I)
+_YEAR = re.compile(r"\b(20\d\d)\b")
+_SUMMER = re.compile(r"\bsummer\s+(internship\s+)?(20\d\d)\b", I)
+_ENROLLED_TITLE_EXTRA = re.compile(r"pflichtpraktikum|mandatory internship|(?<!extra)(?<!extra-)curricular", I)
+_PHD_TITLE = re.compile(r"\bph\.?d\b", I)
+_LANG_IT_BY_ISO = {_LANG_ISO[name]: it for name, it in _LANG_IT.items()}
+
+
+@dataclass
+class Facts:
+    """What a posting says, independent of who reads it. Every field is plain JSON."""
+    level: str                 # internship | graduate | unknown, from title and source hint
+    senior: bool               # senior words in the title
+    track: str                 # main track of the title (other if none)
+    tracks: list[str]          # every track the title could belong to, main one first
+    countries: list[str]       # ISO-2 codes
+    europe: bool               # a location says Europe/EMEA/EU (counts as tier A when no country is known)
+    remote: bool
+    sector: str
+    ai_lab: bool               # company type "ai_lab" in companies.yaml
+    grad_signal: bool          # the description invites recent graduates
+    enrolled_title: bool       # working student / thesis in the title
+    enrolled_only: bool        # only for enrolled students
+    phd: bool                  # requires a PhD
+    years_exp: int | None      # fewest years of experience asked (None: not asked)
+    langs_required: list[str]  # ISO codes of languages the posting requires
+    posting_lang: str          # language the description is written in ("" unknown)
+    own_langs: list[str]       # ISO codes asked "fluent/native", good news if the user speaks them
+    no_visa: bool
+    unpaid: bool
+    years: list[int]           # years (20xx) the title or description mentions
+    summer_years: list[int]    # years of "summer (internship) 20xx"
+    durations: list[int]       # durations in months (2-24)
+    desc_empty: bool
+    skills: list[str]          # terms of SKILL_VOCAB (and of extra_skills) found in the description
+    posted_at: str             # YYYY-MM-DD or ""
+
+
+def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> Facts:
     title, desc = job.title, job.description or ""
-    countries = detect_countries(job.locations, job.countries)
-    tier = best_tier(countries, job.locations, p)
-    level = level_of(title, job.level_hint)
-    track, rank = best_track(title, desc, p)
-    a = Assessment(0, False, level, track, tier, countries, sector=sector_of(job))
+    low = desc.lower()
+    text = f"{title}\n{desc}"
+    years = [int(m.group(1)) for m in YEARS_DESC.finditer(desc) if int(m.group(1)) < 20]
+    return Facts(
+        level=level_of(title, job.level_hint),
+        senior=bool(SENIOR.search(title)),
+        track=track_of(title, desc),
+        tracks=tracks_of(title, desc),
+        countries=detect_countries(job.locations, job.countries),
+        europe=any(_EUROPE.search(loc) for loc in job.locations),
+        remote=job.remote if job.remote is not None else is_remote_text(job.locations),
+        sector=sector_of(job),
+        ai_lab=job.company_category == "ai_lab",
+        grad_signal=bool(_GRAD_DESC.search(desc)),
+        enrolled_title=bool(ENROLLED_TITLE.search(title)),
+        enrolled_only=bool(ENROLLED_DESC.search(desc) or _ENROLLED_TITLE_EXTRA.search(title)),
+        phd=bool(PHD_DESC.search(desc) or _PHD_TITLE.search(title)),
+        years_exp=min(years) if years else None,
+        langs_required=sorted({_LANG_ISO[n] for n in
+                               {m.group(2).lower() for m in LANG_DESC.finditer(desc)}
+                               | {m.group(1).lower() for m in LANG_DESC_REVERSE.finditer(desc)}}),
+        posting_lang=posting_language(desc),
+        own_langs=sorted({_LANG_ISO[m.group(2).lower()] for m in OWN_LANG.finditer(desc)}),
+        no_visa=bool(NO_VISA.search(desc)),
+        unpaid=bool(UNPAID.search(desc)),
+        years=sorted({int(y) for y in _YEAR.findall(text)}),
+        summer_years=sorted({int(m.group(2)) for m in _SUMMER.finditer(text)}),
+        durations=sorted({int(m.group(1)) for m in DURATION.finditer(desc) if 2 <= int(m.group(1)) <= 24}),
+        desc_empty=not desc.strip(),
+        skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) if t in low],
+        posted_at=job.posted_at or "",
+    )
+
+
+def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
+    """One user's score for a posting, from its facts. Same rules, same points as always."""
+    p = prefs or load_prefs()
+    tier = best_tier(f.countries, ["europe"] if f.europe else None, p)
+    ranked = [(p.rank(t), t) for t in f.tracks if p.rank(t) is not None]
+    if ranked:
+        rank, track = min(ranked)  # the candidate track the user ranks highest
+    else:
+        track, rank = f.track, None  # not one the user wants
+    level = f.level
+    a = Assessment(0, False, level, track, tier, list(f.countries), sector=f.sector)
     score = 0
 
-    if SENIOR.search(title) and level == "unknown":
+    if f.senior and level == "unknown":
         a.rejected = "ruolo senior"
         return a
     if rank is None or (rank >= 2 and level == "unknown"):
@@ -221,15 +321,14 @@ def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> A
         a.rejected = "livello non cercato"
         return a
 
-    # level: from title, structured hint, or description
-    if level == "unknown" and re.search(r"\b(recent graduates?|new grads?|0\s*[-–]\s*[12] years|no (prior )?experience required|graduate program)", desc, I):
+    if level == "unknown" and f.grad_signal:
         level = a.level = "graduate"
         score += 18; a.reasons.append("+18 junior/neolaureati (dalla descrizione)")
     elif level == "internship":
         score += 30; a.reasons.append("+30 tirocinio")
     elif level == "graduate":
         score += 28; a.reasons.append("+28 graduate/junior")
-    if ENROLLED_TITLE.search(title) and not p.enrolled:
+    if f.enrolled_title and not p.enrolled:
         score -= 15
         a.flags.append("working student/tesi: part-time o tesi, non 6 mesi pieni")
         a.reasons.append("-15 working student/tesi")
@@ -240,18 +339,17 @@ def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> A
 
     tier_points = {"A": 20, "B": 8, "C": 0, "IT": 0, "?": 6}[tier]
     score += tier_points
-    a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(countries)})" if countries else ""))
+    a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(f.countries)})" if f.countries else ""))
     if tier == "IT":
         a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
     if tier in ("B", "C"):
         a.flags.append("serve visto?")
 
-    remote = job.remote if job.remote is not None else is_remote_text(job.locations)
-    if remote:
+    if f.remote:
         a.flags.append("remoto")
 
-    low = desc.lower()
-    hits = [t for t in p.skills if t in low]
+    found = set(f.skills)
+    hits = [t for t in p.skills if t in found]
     if hits:
         bonus = min(8, 2 * len(hits))
         score += bonus
@@ -261,28 +359,25 @@ def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> A
         score += 10; a.reasons.append(f"+10 settore che ami ({_sector_name(a.sector)})")
     elif a.sector in p.sectors.like:
         score += 5; a.reasons.append(f"+5 settore che ti piace ({_sector_name(a.sector)})")
-    elif job.company_category == "ai_lab" and {"ai_eng", "ai_product"} & set(p.roles[:2]):
+    elif f.ai_lab and {"ai_eng", "ai_product"} & set(p.roles[:2]):
         score += 5; a.reasons.append("+5 AI lab")
 
     # ---- penalties and flags from the description
-    if not p.enrolled and (ENROLLED_DESC.search(desc)
-                           or re.search(r"pflichtpraktikum|mandatory internship|(?<!extra)(?<!extra-)curricular", title, I)):
+    if not p.enrolled and f.enrolled_only:
         score -= 5
         a.flags.append("richiede iscrizione all'università")
         a.reasons.append("-5 solo per studenti iscritti (controlla la data di laurea)")
-    if PHD_DESC.search(desc) or re.search(r"\bph\.?d\b", title, I):
+    if f.phd:
         score -= 20; a.flags.append("PhD"); a.reasons.append("-20 richiede PhD")
-    years = [int(m.group(1)) for m in YEARS_DESC.finditer(desc) if int(m.group(1)) < 20]
-    if years:
-        need = min(years)
+    if f.years_exp is not None:
+        need = f.years_exp
         if need >= 3:
             score -= 20; a.flags.append(f"{need}+ anni esperienza"); a.reasons.append(f"-20 chiede {need}+ anni")
         elif need == 2:
             score -= 5; a.flags.append("2 anni esperienza"); a.reasons.append("-5 chiede 2 anni")
     spoken = set(p.languages)
-    found = {m.group(2).lower() for m in LANG_DESC.finditer(desc)} | {m.group(1).lower() for m in LANG_DESC_REVERSE.finditer(desc)}
-    langs = {_LANG_IT.get(l, l) for l in found if _LANG_ISO.get(l) not in spoken}
-    written_in = posting_language(desc)
+    langs = {_LANG_IT_BY_ISO[iso] for iso in f.langs_required if iso not in spoken}
+    written_in = f.posting_lang
     if written_in and written_in != "en" and written_in not in spoken:
         langs.add(_LANG_NAMES[written_in])
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]}")
@@ -290,36 +385,33 @@ def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> A
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]} (lo parli)")
     if langs:
         score -= 10; a.flags.append("lingua: " + ", ".join(sorted(langs))); a.reasons.append("-10 lingua che non parli")
-    own = sorted({_LANG_ISO[m.group(2).lower()] for m in OWN_LANG.finditer(desc)
-                  if _LANG_ISO.get(m.group(2).lower()) in spoken - {"en"}})
+    own = sorted(iso for iso in f.own_langs if iso in spoken - {"en"})
     if own:
         score += 3; a.flags.append(f"lingua tua richiesta ({'/'.join(x.upper() for x in own)})")
         a.reasons.append("+3 lingua che parli")
-    if NO_VISA.search(desc):
+    if f.no_visa:
         a.flags.append("nessuna sponsorship visto")
         if tier in ("B", "C"):
             score -= 10; a.reasons.append("-10 niente visto fuori UE")
-    if UNPAID.search(desc):
+    if f.unpaid:
         score -= 30; a.flags.append("non retribuito"); a.reasons.append("-30 non retribuito")
     y = p.start_year
-    summer = re.compile(rf"\bsummer\s+(internship\s+)?{y}\b", I)
-    if summer.search(desc) or summer.search(title):
+    if y in f.summer_years:
         a.flags.append(f"estate {y}")
-    elif re.search(rf"\b{y}\b", desc) or re.search(rf"\b{y}\b", title):
+    elif y in f.years:
         score += 3; a.flags.append(f"cita il {y}"); a.reasons.append(f"+3 parla del {y}")
-    months = {int(m.group(1)) for m in DURATION.finditer(desc) if 2 <= int(m.group(1)) <= 24}
-    if months:
-        a.flags.append("durata: " + "/".join(f"{m} mesi" for m in sorted(months)))
-        if p.duration_months in months:
+    if f.durations:
+        a.flags.append("durata: " + "/".join(f"{m} mesi" for m in f.durations))
+        if p.duration_months in f.durations:
             score += 3; a.reasons.append(f"+3 durata {p.duration_months} mesi")
-    if job.posted_at:
+    if f.posted_at:
         try:
-            age = ((today or TODAY()) - date.fromisoformat(job.posted_at[:10])).days
+            age = ((today or TODAY()) - date.fromisoformat(f.posted_at[:10])).days
             if age > 120:
                 score -= 5; a.flags.append(f"pubblicata {age} giorni fa"); a.reasons.append("-5 annuncio vecchio")
         except ValueError:
             pass
-    if not desc.strip():
+    if f.desc_empty:
         score -= 10
         a.flags.append("descrizione assente: controlla lingua/requisiti sul link")
         a.reasons.append("-10 niente descrizione (valutato solo dal titolo)")
@@ -327,6 +419,11 @@ def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> A
     a.score = max(0, min(100, score))
     a.keep = a.score >= MIN_KEEP
     return a
+
+
+def assess(job: Job, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
+    p = prefs or load_prefs()
+    return score_facts(extract_facts(job, p.skills), today, p)
 
 
 def _sector_name(key: str) -> str:
