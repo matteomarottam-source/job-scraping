@@ -339,9 +339,15 @@ function PrefsForm({ data }: { data: SettingsData }) {
         </CardContent>
       </Card>
 
-      <div className="sticky bottom-4 z-10">
-        <div className={cn('flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 pl-5 brut', !dirty && 'opacity-90')}>
-          <span className="flex-1 text-sm">
+      {/* phone: sits just above the tab bar; the message takes its own line, the buttons share the next */}
+      <div
+        className={cn(
+          'sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 md:bottom-4',
+          !dirty && data.savedByUser && 'max-md:hidden', // on a phone, only when there is something to save
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 brut sm:pl-5">
+          <span className="basis-full text-sm sm:basis-auto sm:flex-1">
             {dirty ? 'Hai modifiche non salvate.' : data.savedByUser ? 'Tutto salvato.' : 'Valori iniziali: controllali e salva.'}
           </span>
           {dirty && (
@@ -349,7 +355,7 @@ function PrefsForm({ data }: { data: SettingsData }) {
               <X data-icon="inline-start" /> Annulla
             </Button>
           )}
-          <Button size="xl" disabled={(!dirty && data.savedByUser) || save.isPending} onClick={() => save.mutate(p)}>
+          <Button size="xl" className="flex-1 sm:flex-none" disabled={(!dirty && data.savedByUser) || save.isPending} onClick={() => save.mutate(p)}>
             {save.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Save data-icon="inline-start" />}
             Salva e ricalcola i punteggi
           </Button>
@@ -479,7 +485,7 @@ function Chip({ on, children, onClick }: { on: boolean; children: ReactNode; onC
     <button
       type="button" aria-pressed={on} onClick={onClick}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-[9px] border-[1.5px] border-ink px-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
+        'inline-flex min-h-9 items-center gap-1.5 rounded-[9px] border-[1.5px] border-ink px-3 py-1 text-left text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
         on ? 'bg-ink text-white shadow-[-2px_2px_0_0_var(--primary)]' : 'bg-card text-ink hover:-translate-y-px hover:shadow-[-2px_2px_0_0_var(--ink)]',
       )}
     >

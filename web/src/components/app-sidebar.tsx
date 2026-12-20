@@ -1,31 +1,15 @@
-import { BriefcaseBusiness, House, Inbox, Settings } from 'lucide-react'
-import { NavLink, useLocation } from 'react-router'
+import { NavLink } from 'react-router'
 import { Progress } from '@/components/ui/progress'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
 } from '@/components/ui/sidebar'
 import { TasksIndicator } from '@/components/tasks-indicator'
-import { useOverview } from '@/lib/api'
 import { WEB } from '@/lib/mode'
+import { useNav } from '@/lib/nav'
 
 export function AppSidebar() {
-  const { data } = useOverview()
-  const { pathname } = useLocation()
-  const s = data?.byStatus
-  const active = s ? s.shortlisted + s.prepared + s.applied + s.interview + s.offer : 0
-  const nav = [
-    { to: '/oggi', label: 'Oggi', icon: House, count: undefined, match: (p: string) => p === '/oggi' },
-    { to: '/offerte', label: 'Offerte', icon: Inbox, count: s?.new, match: (p: string) => p.startsWith('/offerte') },
-    {
-      to: '/candidature', label: 'Candidature', icon: BriefcaseBusiness, count: active,
-      match: (p: string) => p.startsWith('/candidature'),
-    },
-    {
-      to: '/impostazioni', label: 'Impostazioni', icon: Settings, count: undefined,
-      match: (p: string) => p.startsWith('/impostazioni'),
-    },
-  ]
+  const { data, items: nav } = useNav()
   const target = data?.weeklyTarget[0] ?? 15
   const done = data?.appliedWeek ?? 0
 
@@ -56,7 +40,7 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.to}>
                   <SidebarMenuButton
                     asChild
-                    isActive={item.match(pathname)}
+                    isActive={item.current}
                     tooltip={item.label}
                     className="h-10 rounded-[10px] border-[1.5px] border-transparent px-3 font-medium hover:bg-white/60 data-active:border-ink data-active:bg-white data-active:font-semibold data-active:shadow-[-2px_2px_0_0_var(--ink)]"
                   >

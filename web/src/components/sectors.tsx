@@ -26,7 +26,12 @@ export function SectorChips({ status, value, onChange }: { status: string; value
     ...SECTORS.filter((s) => (by.get(s) ?? 0) > 0 || value === s).map((s) => ({ key: s, label: SECTOR_LABEL[s], count: by.get(s) ?? 0 })),
   ]
   return (
-    <div role="group" aria-label="Settore" className="flex flex-wrap gap-2">
+    <div
+      role="group"
+      aria-label="Settore"
+      // phone: one row you swipe sideways, edge to edge; wider screens: wrapped lines
+      className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:py-0"
+    >
       {chips.map((c) => {
         const on = c.key === value
         const st = c.key && c.key !== 'passioni' ? sectorStyle(c.key) : null
@@ -37,7 +42,7 @@ export function SectorChips({ status, value, onChange }: { status: string; value
             aria-pressed={on}
             onClick={() => onChange(on ? '' : c.key)}
             className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-[9px] border-[1.5px] border-ink pr-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
+              'inline-flex h-9 shrink-0 items-center gap-2 rounded-[9px] border-[1.5px] border-ink pr-3 text-sm font-medium transition-[transform,box-shadow,background-color] duration-150',
               c.key ? 'pl-1' : 'pl-3',
               on
                 ? 'bg-ink text-white shadow-[-2px_2px_0_0_var(--primary)]'
