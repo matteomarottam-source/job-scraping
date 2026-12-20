@@ -10,6 +10,7 @@
     uv run jobhunt-jobs discover helsing deepl  # which public ATS board a company uses
     uv run jobhunt-jobs rescore                 # after changing the scoring rules
     uv run jobhunt-jobs export jobs.csv
+    uv run jobhunt-jobs web-export              # open postings as static files for jobhunt web
     uv run jobhunt-jobs where                   # where the user's data lives (JSON)
 """
 
@@ -311,6 +312,26 @@ def cmd_export(args) -> int:
     return 0
 
 
+def cmd_web_export(args) -> int:
+    """Static files for jobhunt web. Read-only: the database is opened so that it cannot be changed."""
+    import sqlite3
+
+    from .webexport import export
+    if not Path(args.db).exists():
+        print(f"Database non trovato: {args.db} (usa --db o JOBHUNT_HOME)", file=sys.stderr)
+        return 1
+    conn = sqlite3.connect(f"file:{Path(args.db).resolve()}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        s = export(conn, args.out)
+    finally:
+        conn.close()
+    print(f"{s['count']} annunci aperti ({s['with_description']} con descrizione) -> {args.out}\n"
+          f"  index.json {s['index_bytes'] / 1e3:.0f} kB, jobs/ {s['jobs_bytes'] / 1e6:.1f} MB, "
+          f"ultima raccolta {s['updated'] or 'mai'}")
+    return 0
+
+
 def cmd_where(args) -> int:
     """Where the app and the user's data live, for the dashboard and the agent skills."""
     print(json.dumps({"app": str(paths.APP), "home": str(paths.home()), "db": str(args.db),
@@ -390,6 +411,11 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("export", help="CSV of open relevant postings")
     e.add_argument("path", type=Path)
     e.set_defaults(func=cmd_export)
+
+    w = sub.add_parser("web-export", help="open postings as static files for jobhunt web")
+    w.add_argument("--out", type=Path, default=paths.output_dir() / "web",
+                   help="folder to (re)write: index.json and jobs/<id>.json")
+    w.set_defaults(func=cmd_web_export)
 
     args = p.parse_args(argv)
     return args.func(args)
