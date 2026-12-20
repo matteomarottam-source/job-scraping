@@ -26,7 +26,8 @@ import { useMove } from '@/lib/actions'
 import {
   useAgentName, useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
 } from '@/lib/api'
-import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
+import { toBlocks, splitLinks } from '@/lib/description'
+import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place, reasonLabel } from '@/lib/format'
 import { WEB } from '@/lib/mode'
 import { cn } from '@/lib/utils'
 
@@ -334,13 +335,44 @@ function NextStep({ job, showReport }: { job: JobDetail; showReport: () => void 
 }
 
 // ---------------------------------------------------------------- tabs
+/** The posting's text with its headings, paragraphs, lists and links, at a comfortable line length. */
+function Description({ text }: { text: string }) {
+  const linked = (t: string) =>
+    splitLinks(t).map((part, i) =>
+      part.href ? (
+        <a key={i} href={part.href} target="_blank" rel="noreferrer" className="text-primary-strong underline underline-offset-2 [overflow-wrap:anywhere]">
+          {part.text}
+        </a>
+      ) : (
+        part.text
+      ),
+    )
+  return (
+    <div className="rounded-xl border bg-card p-4 text-[15px] leading-7 sm:p-6">
+      <div className="max-w-[70ch] space-y-3">
+        {toBlocks(text).map((b, i) =>
+          b.kind === 'heading' ? (
+            <h3 key={i} className="pt-3 font-heading text-base font-semibold first:pt-0">{b.text}</h3>
+          ) : b.kind === 'list' ? (
+            <ul key={i} className="list-disc space-y-1.5 pl-5 marker:text-primary-strong">
+              {b.items.map((it, j) => <li key={j}>{linked(it)}</li>)}
+            </ul>
+          ) : (
+            <p key={i}>{linked(b.text)}</p>
+          ),
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Posting({ job }: { job: JobDetail }) {
   const points = (r: string) => /^([+-]\d+)\s+(.*)$/.exec(r)
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
         {job.description ? (
-          <div className="rounded-xl border bg-card p-4 text-[15px] leading-7 whitespace-pre-line sm:p-6">{job.description}</div>
+          <Description text={job.description} />
         ) : WEB ? (
           <Card>
             <CardHeader>
@@ -371,7 +403,7 @@ function Posting({ job }: { job: JobDetail }) {
                     <span className={cn('tabular w-9 shrink-0 text-right font-semibold', neg ? 'text-destructive' : 'text-primary-strong')}>
                       {m ? m[1] : ''}
                     </span>
-                    <span className="text-muted-foreground">{m ? m[2] : r}</span>
+                    <span className="text-muted-foreground">{reasonLabel(m ? m[2] : r)}</span>
                   </li>
                 )
               })}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Inbox, Search, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronDown, Inbox, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -17,6 +17,7 @@ import { useMove } from '@/lib/actions'
 import { useJobs, type JobFilters } from '@/lib/api'
 import { LEVEL_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
 import { WEB } from '@/lib/mode'
+import { cn } from '@/lib/utils'
 
 const PAGE = 50
 const ANY = 'any'
@@ -28,6 +29,7 @@ export function OffersPage() {
   const [limit, setLimit] = useState(PAGE)
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [sel, setSel] = useState(0)
+  const [moreFilters, setMoreFilters] = useState(false) // phone only: area, level, zone and sort sit behind a button
 
   const view = params.get('vista') ?? 'new'
   const filters: JobFilters = {
@@ -43,6 +45,7 @@ export function OffersPage() {
   const { data, isLoading, isFetching } = useJobs(filters)
   const items = useMemo(() => data?.items ?? [], [data])
   const active = ['settore', 'area', 'livello', 'zona', 'q'].filter((k) => params.get(k)).length
+  const hidden = ['area', 'livello', 'zona'].filter((k) => params.get(k)).length + (params.get('ordina') ? 1 : 0)
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -124,8 +127,21 @@ export function OffersPage() {
 
         <SectorChips status={view} value={params.get('settore') ?? ''} onChange={(v) => setParam('settore', v)} />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <SlidersHorizontal className="size-4 text-muted-foreground" aria-hidden />
+        <Button
+          variant="outline"
+          size="xl"
+          className="self-start sm:hidden"
+          aria-expanded={moreFilters}
+          aria-controls="altri-filtri"
+          onClick={() => setMoreFilters((o) => !o)}
+        >
+          <SlidersHorizontal data-icon="inline-start" />
+          Filtri e ordine{hidden ? ` (${hidden})` : ''}
+          <ChevronDown data-icon="inline-end" className={moreFilters ? 'rotate-180' : undefined} />
+        </Button>
+
+        <div id="altri-filtri" className={cn('flex-wrap items-center gap-2 sm:flex', moreFilters ? 'flex' : 'hidden')}>
+          <SlidersHorizontal className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
           <Filter label="Area" value={params.get('area')} onChange={(v) => setParam('area', v)} options={TRACK_LABEL} />
           <Filter label="Livello" value={params.get('livello')} onChange={(v) => setParam('livello', v)} options={LEVEL_LABEL} />
           <Filter label="Zona" value={params.get('zona')} onChange={(v) => setParam('zona', v)} options={TIER_LABEL} />

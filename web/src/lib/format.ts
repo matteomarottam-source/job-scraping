@@ -110,3 +110,26 @@ export function passionsTitle(passions: string[]): string {
   const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0]
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+/**
+ * A line of "Perché questo punteggio" in plain words. The score writes some lines with internal codes
+ * ("+40 ruolo ai_eng", "+20 zona A (CH)"): the stored text stays as it is, only the page translates it.
+ */
+export function reasonLabel(reason: string): string {
+  const role = /^ruolo (\w+)$/.exec(reason)
+  if (role) return `ruolo: ${TRACK_LABEL[role[1] as Track] ?? role[1]}`
+  const zone = /^zona (A|B|C|IT|\?)(?: \(([^)]*)\))?$/.exec(reason)
+  if (zone) {
+    const where = zone[2] ? ` (${zone[2].split(/,\s*/).map(countryName).join(', ')})` : ''
+    return ZONE_REASON[zone[1]] + where
+  }
+  return reason
+}
+
+const ZONE_REASON: Record<string, string> = {
+  A: 'paese tra quelli dove vuoi andare',
+  B: 'paese che va bene con un visto',
+  C: 'paese fuori dalla tua lista',
+  IT: 'il tuo paese',
+  '?': 'sede non chiara',
+}

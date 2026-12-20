@@ -233,6 +233,29 @@ def test_jobspy_skips_site_after_429(monkeypatch):
     assert calls == [["linkedin", "indeed"], ["indeed"]]
 
 
+def test_jobspy_keeps_the_description_structure(monkeypatch):
+    import sys
+    import types
+
+    import pandas as pd
+
+    from jobhunt.jobs.sources import jobspy_source as js
+
+    asked = {}
+
+    def fake_scrape(site_name, **kw):
+        asked.update(kw)
+        return pd.DataFrame([{
+            "site": "indeed", "id": "in1", "company": "Acme", "title": "AI Intern", "job_url": "https://x",
+            "location": "Berlin, DE", "description": "<p>About the role</p><ul><li>Python</li><li>LLMs</li></ul>",
+        }])
+
+    monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=fake_scrape))
+    jobs = list(js.run_queries([js.Query("ai intern", "Germany", "germany")], {"sites": ["indeed"]}, log=lambda m: None))
+    assert asked["description_format"] == "html"
+    assert jobs[0].description == "About the role\n\n- Python\n\n- LLMs"
+
+
 def test_describe_saves_pasted_text_and_rescores(tmp_path, monkeypatch, capsys):
     import io
 

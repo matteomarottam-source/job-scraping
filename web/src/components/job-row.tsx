@@ -33,7 +33,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
       <div className="min-w-0 flex-1">
         <Link
           to={`/offerte/${job.id}`}
-          className="line-clamp-2 font-medium outline-none sm:line-clamp-1 after:absolute after:inset-0 focus-visible:underline"
+          className="line-clamp-2 font-medium outline-none xl:line-clamp-1 after:absolute after:inset-0 focus-visible:underline"
         >
           {job.title}
         </Link>
@@ -44,11 +44,12 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
         </p>
       </div>
-      <div className="hidden shrink-0 items-center gap-2 md:flex">
+      {/* level and area only where the title still has room */}
+      <div className="hidden shrink-0 items-center gap-2 xl:flex">
         <Badge variant="secondary" className="h-6 rounded-[6px] px-2.5 font-medium">
           {LEVEL_LABEL[job.level]}
         </Badge>
-        <Badge variant="secondary" className="hidden h-6 rounded-[6px] px-2.5 font-medium lg:inline-flex">
+        <Badge variant="secondary" className="h-6 rounded-[6px] px-2.5 font-medium">
           {TRACK_LABEL[job.track]}
         </Badge>
       </div>
@@ -56,11 +57,12 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
         {ago(job.postedAt ?? job.firstSeen)}
       </span>
       {(onInterested || onDiscard) && (
-        <div className="relative z-10 flex shrink-0 items-center gap-1 max-sm:-mr-2">
+        // 44px buttons with room between them: the two choices are opposite, so a finger must not hit the wrong one
+        <div className="relative z-10 flex shrink-0 items-center gap-3">
           {onDiscard && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Scarta" onClick={onDiscard} className="text-muted-foreground hover:text-destructive max-sm:size-11">
+                <Button variant="outline" aria-label="Scarta" onClick={onDiscard} className="size-11 rounded-[11px] hover:text-destructive [&_svg]:size-5">
                   <X />
                 </Button>
               </TooltipTrigger>
@@ -70,7 +72,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           {onInterested && (
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" aria-label="Mi interessa" onClick={onInterested} className="text-muted-foreground hover:bg-primary hover:text-ink max-sm:size-11">
+                <Button aria-label="Mi interessa" onClick={onInterested} className="size-11 rounded-[11px] [&_svg]:size-5">
                   <Check />
                 </Button>
               </TooltipTrigger>
