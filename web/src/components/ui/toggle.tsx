@@ -11,7 +11,8 @@ const toggleVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border border-input bg-transparent hover:bg-muted",
+        // the active choice is filled in ink, like the selected sector chip, so it reads at a glance
+        outline: "border border-input bg-transparent hover:bg-muted data-[state=on]:bg-ink data-[state=on]:text-white data-[state=on]:hover:bg-ink",
       },
       size: {
         default:

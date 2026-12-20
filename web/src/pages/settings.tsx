@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check, CheckCircle2, Download, FileUp, Globe, HardDrive, Heart, Loader2, MessageCircleQuestion, RotateCcw, Save, Terminal,
-  TriangleAlert, Upload, X,
+  ThumbsUp, TriangleAlert, Upload, X,
 } from 'lucide-react'
 import type { AgentInfo, Prefs, SettingsData, Track } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -135,7 +135,7 @@ function ProfileCard() {
           </div>
         ) : (
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-strong">
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-success">
               <Check className="size-4" /> Profilo pronto{p.answered ? ` · ${p.answered} risposte date` : ''}
             </span>
             <span className="flex-1" />
@@ -316,7 +316,7 @@ function PrefsForm({ data }: { data: SettingsData }) {
 
       <Card>
         <CardContent className="grid gap-6 p-6">
-          <SectionHead icon={<Heart />} tone="bg-[#ffc2d1]" title="Settori e competenze" text="Un settore che ami vale +10, uno che ti piace +5. Le competenze danno punti quando compaiono nell’annuncio." />
+          <SectionHead icon={<Heart />} tone="bg-[#ffc2d1]" title="Settori e competenze" text="Salgono in classifica le offerte dei settori che preferisci e quelle che citano le tue competenze." />
           <SectorPicker love={p.sectors.love} like={p.sectors.like} onChange={(sectors) => set('sectors', sectors)} />
           <Field
             label="Competenze da cercare negli annunci"
@@ -387,8 +387,14 @@ function AgentCard({ agents, value, onChange }: { agents: AgentInfo[]; value: st
                   {on && <Check className="size-5" />}
                 </span>
                 {a.installed
-                  ? <span className="text-xs font-medium text-primary-strong">Installato</span>
-                  : <span className="text-xs text-muted-foreground">Non trovato. Installa: <code className="break-all">{a.install}</code></span>}
+                  ? <span className="text-xs font-semibold text-success">Installato</span>
+                  : (
+                    <span className="block text-xs text-muted-foreground">
+                      Non trovato. Installa:
+                      {/* one line that scrolls if it must, never broken in the middle of a name */}
+                      <code className="mt-1 block overflow-x-auto whitespace-nowrap [scrollbar-width:thin]">{a.install}</code>
+                    </span>
+                  )}
                 {a.id !== 'claude' && <span className="text-xs text-muted-foreground">Supporto sperimentale</span>}
               </button>
             )
@@ -567,6 +573,15 @@ function CountryPicker({ value, onChange, exclude = [], compact }: {
   )
 }
 
+// The level as an icon, no points: a thumb for "mi piace", a heart for "lo amo". Same badge in the hint and on the chips.
+function SectorLevel({ love }: { love: boolean }) {
+  return (
+    <span className={cn('inline-flex h-5 items-center rounded-[5px] px-1.5 text-ink', love ? 'bg-primary' : 'bg-sky')}>
+      {love ? <Heart className="size-3.5 fill-current" /> : <ThumbsUp className="size-3.5" />}
+    </span>
+  )
+}
+
 /** One chip per sector, cycling: indifferent → ti piace (+5) → lo ami (+10). */
 function SectorPicker({ love, like, onChange }: { love: string[]; like: string[]; onChange: (v: { love: string[]; like: string[] }) => void }) {
   const cycle = (s: string) => {
@@ -576,7 +591,11 @@ function SectorPicker({ love, like, onChange }: { love: string[]; like: string[]
   }
   return (
     <div className="grid gap-2">
-      <p className="text-xs text-muted-foreground">Clicca una volta: ti piace. Due volte: lo ami. Tre: indifferente.</p>
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+        Clicca un settore: una volta, mi piace <SectorLevel love={false} />
+        · due volte, lo amo <SectorLevel love />
+        · tre volte, torna com’era.
+      </p>
       <div className="flex flex-wrap gap-2">
         {SECTORS.filter((s) => s !== 'other').map((s) => {
           const st = sectorStyle(s)
@@ -594,11 +613,7 @@ function SectorPicker({ love, like, onChange }: { love: string[]; like: string[]
                 <st.icon className="size-3.5" />
               </span>
               {SECTOR_LABEL[s]}
-              {state && (
-                <span className={cn('rounded-[4px] px-1.5 text-xs font-bold', state === 'love' ? 'bg-primary text-ink' : 'bg-sky text-ink')}>
-                  {state === 'love' ? '+10' : '+5'}
-                </span>
-              )}
+              {state && <SectorLevel love={state === 'love'} />}
             </button>
           )
         })}

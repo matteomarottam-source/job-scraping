@@ -212,8 +212,9 @@ function ApplicationCard({ job }: { job: JobSummary }) {
         actions = <Button asChild variant="outline"><Link to={`/offerte/${job.id}`}>Apri</Link></Button>
       } else {
         actions = (
-          <Button onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
-            <Sparkles data-icon="inline-start" /> Prepara con {agent}
+          // white, not orange: the orange call to action on this page is "Prepara tutte"
+          <Button variant="outline" onClick={() => tailor.mutate(job.id)} disabled={tailor.isPending}>
+            <Sparkles data-icon="inline-start" className="text-primary-strong" /> Prepara con {agent}
           </Button>
         )
       }

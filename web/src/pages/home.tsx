@@ -104,7 +104,7 @@ export function HomePage() {
           <div className="grid grid-cols-3 gap-3 sm:w-72">
             <Stat label="Inviate" value={s.applied} />
             <Stat label="Colloqui" value={s.interview} />
-            <Stat label="Offerte" value={s.offer} />
+            <Stat label="Proposte" value={s.offer} />
           </div>
         </CardContent>
       </Card>

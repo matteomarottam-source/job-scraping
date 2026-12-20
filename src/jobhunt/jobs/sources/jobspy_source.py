@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from ..location import COUNTRIES
 from ..models import Job
+from ..text import html_to_text
 
 # Indeed wants its own country names; LinkedIn takes the plain English one.
 _INDEED = {"GB": "uk", "US": "usa", "CZ": "czech republic", "AE": "united arab emirates", "KR": "south korea"}
@@ -93,7 +94,8 @@ def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
                 site_name=use_sites, search_term=q.term, location=q.location,
                 country_indeed=q.country_indeed or "usa", results_wanted=cfg.get("results_per_query", 15),
                 hours_old=cfg.get("hours_old", 336), fetch_description=False,
-                description_format="plain", verbose=0,
+                # HTML, turned into text below like the other sources: "plain" would lose every line break
+                description_format="html", verbose=0,
             )
         except Exception as e:  # one failing board must not stop the run
             log(f"  jobspy '{q.term}' @ {q.location}: {type(e).__name__}: {e}")
@@ -114,7 +116,7 @@ def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
                 url=_clean(r.get("job_url")), apply_url=_clean(r.get("job_url_direct")),
                 locations=[_clean(r.get("location"))] if _clean(r.get("location")) else [q.location],
                 remote=bool(remote) if isinstance(remote, bool) else None,
-                description=_clean(r.get("description")), employment_type=_clean(r.get("job_type")),
+                description=html_to_text(_clean(r.get("description"))), employment_type=_clean(r.get("job_type")),
                 level_hint=_clean(r.get("job_level")).lower().replace(" ", "_"),
                 posted_at=_clean(r.get("date_posted"))[:10], company_category=q.category,
             )
