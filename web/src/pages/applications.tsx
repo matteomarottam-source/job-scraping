@@ -1,6 +1,7 @@
 import { AlertTriangle, ArrowRight, BriefcaseBusiness, Clock, Loader2, RotateCcw, Sparkles } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import type { JobSummary, Status } from '@shared/types'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -154,7 +155,17 @@ function ApplicationCard({ job }: { job: JobSummary }) {
 
   let hint: React.ReactNode = null
   let actions: React.ReactNode = null
-  switch (job.status) {
+  const notSent = job.status === 'shortlisted' || job.status === 'prepared'
+  if (!job.active && notSent) {
+    // the company took the ad down before you applied: nothing left to send
+    hint = 'Non si può più inviare: puoi scartarla'
+    actions = (
+      <>
+        <Button variant="ghost" onClick={() => move(job, 'ignored')}>Scarta</Button>
+        <Button asChild variant="outline"><Link to={`/offerte/${job.id}`}>Apri</Link></Button>
+      </>
+    )
+  } else switch (job.status) {
     case 'shortlisted':
       if (WEB) {
         // no packages online yet: you apply with your own CV
@@ -238,6 +249,9 @@ function ApplicationCard({ job }: { job: JobSummary }) {
           <p className="mt-0.5 flex items-center gap-2 text-sm text-muted-foreground">
             <SectorTag sector={job.sector} />
             <span className="truncate">{job.company} · {place(job.location, job.countries)}</span>
+            {!job.active && (
+              <Badge variant="outline" className="h-5 shrink-0 rounded-[5px] px-1.5 text-[11px]">Non più online</Badge>
+            )}
           </p>
           {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
         </div>

@@ -70,6 +70,11 @@ export interface AppOptions {
 
 type Row = Record<string, any>
 
+/** In the lists: an untouched posting while it is kept and still online; one the user moved, always.
+ *  An application sent before the company took the ad down must not vanish from Candidature.
+ *  Same rule as the web version (web/src/lib/browser/archive.ts, `listed`). */
+const LISTED = "(status<>'new' OR (keep=1 AND active=1))"
+const LISTED_OR_CLOSED = "(status<>'new' OR keep=1)"
 const SELECT_JOBS = 'SELECT jobs.*, (SELECT MAX(at) FROM events e WHERE e.job_id = jobs.id) AS status_at FROM jobs'
 
 const json = <T>(v: unknown, fallback: T): T => {
@@ -252,7 +257,7 @@ export function createApp(opts: AppOptions) {
 
   app.get('/api/overview', (c) => {
     const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>
-    for (const r of all('SELECT status, COUNT(*) n FROM jobs WHERE keep=1 AND active=1 GROUP BY status')) {
+    for (const r of all(`SELECT status, COUNT(*) n FROM jobs WHERE ${LISTED} GROUP BY status`)) {
       byStatus[r.status as Status] = r.n
     }
     const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().replace(/\.\d{3}Z$/, 'Z')
@@ -270,7 +275,7 @@ export function createApp(opts: AppOptions) {
 
   app.get('/api/jobs', (c) => {
     const q = c.req.query()
-    const where = ['keep=1']
+    const where = [q.closed === '1' ? LISTED_OR_CLOSED : LISTED]
     const params: SQLInputValue[] = []
     const statuses = (q.status ?? 'new').split(',').filter(Boolean)
     if (!statuses.includes('all')) {
@@ -280,7 +285,6 @@ export function createApp(opts: AppOptions) {
       where.push(`status IN (${statuses.map(() => '?').join(',')})`)
       params.push(...statuses)
     }
-    if (q.closed !== '1') where.push('active=1')
     if (q.min_score) {
       where.push('score>=?')
       params.push(Number(q.min_score) || 0)
@@ -320,7 +324,7 @@ export function createApp(opts: AppOptions) {
   // How many offers each industry has, for the same view (status) as the list.
   app.get('/api/sectors', (c) => {
     const statuses = (c.req.query('status') ?? 'new').split(',').filter(Boolean)
-    const where = ['keep=1', 'active=1']
+    const where = [LISTED]
     if (!statuses.includes('all')) {
       if (statuses.some((s) => !(STATUSES as readonly string[]).includes(s))) {
         throw new HTTPException(400, { message: 'stato non valido' })
