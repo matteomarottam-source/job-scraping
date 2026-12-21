@@ -91,6 +91,9 @@ def _facts():
          "enrolled_title": True, "enrolled_only": True, "posted_at": "2025-01-01"},
         {"countries": ["US"]},
         {"posting_lang": "it"},
+        {"posting_lang": "ja"}, {"posting_lang": "ko"},
+        {"langs_required": ["ko"], "langs_strict": ["ko"]},
+        {"countries": ["US"], "langs_required": ["es", "fr"], "langs_strict": []},
         {"contracts": ["permanent"], "hours": ["full_time"]},
         {"shifts": True},
     ]
@@ -160,7 +163,9 @@ def test_cases_reach_every_outcome():
     data = build_cases()
     rejected = {c["expected"]["rejected"] for c in data["cases"]}
     assert rejected == {"", "ruolo senior", "fuori target", "livello non cercato", "fuori zona", "paese non cercato",
-                        "annuncio in tedesco", "annuncio in spagnolo", "annuncio in italiano", "annuncio in inglese"}
+                        "annuncio in tedesco", "annuncio in spagnolo", "annuncio in italiano", "annuncio in inglese",
+                        "annuncio in giapponese", "annuncio in coreano", "chiede coreano", "chiede tedesco",
+                        "chiede spagnolo", "chiede portoghese"}
     reasons = " | ".join(r for c in data["cases"] for r in c["expected"]["reasons"])
     for bit in ("+18 junior", "+30 tirocinio", "+28 graduate", "-15 working", "zona A", "zona B",
                 "zona IT", "zona ?", "competenze tue", "+10 settore che ami (sport)", "settore che ti piace", "+5 AI lab",

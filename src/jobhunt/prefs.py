@@ -45,8 +45,11 @@ LANGUAGES = {
     "en": "english", "it": "italian", "de": "german", "fr": "french", "es": "spanish", "pt": "portuguese",
     "nl": "dutch", "sv": "swedish", "da": "danish", "no": "norwegian", "fi": "finnish", "pl": "polish",
     "cs": "czech", "ja": "japanese", "zh": "chinese", "ko": "korean", "he": "hebrew", "ar": "arabic",
-    "el": "greek", "hu": "hungarian", "ro": "romanian",
+    "el": "greek", "hu": "hungarian", "ro": "romanian", "th": "thai", "vi": "vietnamese", "ru": "russian",
 }
+
+# Language of the CV, letter and answers /tailor writes. auto: Italian for a posting in Italian, else English.
+CV_LANGUAGES = {"auto": "come l'annuncio", "it": "italiano", "en": "inglese"}
 
 DEFAULT_SKILLS = ["python", "llm", "large language model", "pytorch", "scikit-learn", "sklearn", "sql", "rag",
                   "retrieval", "langchain", "llamaindex", "claude", "openai", "agents", "evaluation", "prompt",
@@ -106,6 +109,7 @@ class Prefs:
     remote_ok: bool = True
     countries: Countries = field(default_factory=Countries)
     languages: list[str] = field(default_factory=lambda: ["en", "it", "pt", "es"])
+    cv_language: str = "auto"  # CV_LANGUAGES
     sectors: Sectors = field(default_factory=Sectors)
     skills: list[str] = field(default_factory=lambda: list(DEFAULT_SKILLS))
     start_year: int = 2027
@@ -157,6 +161,8 @@ def from_dict(d: dict) -> Prefs:
         if isinstance(c.get("home"), str):
             p.countries.home = c["home"].strip().upper()
     p.languages = _strs(d.get("languages"), p.languages, LANGUAGES) or p.languages
+    if d.get("cv_language") in CV_LANGUAGES:
+        p.cv_language = d["cv_language"]
     s = d.get("sectors") or {}
     if isinstance(s, dict):
         p.sectors.love = _strs(s.get("love"), p.sectors.love)

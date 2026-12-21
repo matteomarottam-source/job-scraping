@@ -35,7 +35,8 @@ Da leggere:
    manca, scrivi `TODO: <cosa manca>` (i valori TODO non finiscono mai nel CV) e fai una domanda.
 2. **Numeri riservati.** Se l'utente dice che un numero è riservato o non approvato dall'azienda,
    mettilo con `confidential: true`.
-3. Profilo e CV in inglese; domande e messaggi all'utente in italiano, con il "tu".
+3. Profilo e CV base nella lingua di `cv_language` che proponi (vedi sotto): in italiano se è `it`,
+   altrimenti in inglese. Domande e messaggi all'utente in italiano, con il "tu".
 4. Scrivi solo dentro `HOME`. Non toccare il codice del progetto.
 
 ## CV aggiornato
@@ -105,6 +106,7 @@ applica se l'utente non ha ancora salvato le sue Impostazioni). Esempio per un'i
               "radius_km": 30, "country": "IT"}],
   "remote_ok": false,
   "languages": ["it"],
+  "cv_language": "it",
   "countries": {"first": [], "also": [], "home": "IT"},
   "skills": ["triage", "gestione della terapia", "medicazioni", "blsd", "prelievi"],
   "sectors": {"love": ["health"], "like": ["public"]},
@@ -150,7 +152,15 @@ dice lascia `[]` (va bene tutto) e `true`, e chiedilo nelle domande.
 
 **Lingue.** `languages`: codici ISO 639-1 delle lingue in cui sa **lavorare** (almeno B2). Un
 annuncio scritto in un'altra lingua, inglese compreso, non compare: non mettere `en` se l'inglese
-non è da lavoro.
+non è da lavoro. Non compaiono nemmeno gli annunci che chiedono come obbligatoria una lingua che
+non ha ("fluent in Japanese and English").
+
+**Lingua del CV.** `cv_language`: la lingua in cui `/tailor` scrive CV, lettera e risposte.
+- `it`: cerca solo in Italia, o non lavora in inglese (l'infermiera di Ragusa);
+- `en`: cerca solo all'estero;
+- `auto` (italiano per un annuncio in italiano, inglese per gli altri): cerca sia in Italia sia
+  all'estero e lavora in inglese.
+Nel dubbio `auto`. Il master resta uno: un CV nell'altra lingua riformula gli stessi fatti.
 
 **Il resto.**
 - `skills`: 10–25 parole chiave in minuscolo, come comparirebbero in un annuncio del suo campo,

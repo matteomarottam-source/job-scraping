@@ -108,6 +108,8 @@ export interface Place {
 
 export type LevelPref = 'internship' | 'graduate' | 'experienced'
 
+export type CvLanguage = 'auto' | 'it' | 'en'
+
 export interface Prefs {
   agent: AgentId
   roles: string[]          // Track keys and CustomRole ids, first = most points
@@ -121,6 +123,7 @@ export interface Prefs {
   remote_ok: boolean
   countries: { first: string[]; also: string[]; home: string }
   languages: string[]
+  cv_language: CvLanguage  // auto: Italian for a posting in Italian, else English
   sectors: { love: string[]; like: string[] }
   skills: string[]
   start_year: number

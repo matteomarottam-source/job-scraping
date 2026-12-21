@@ -326,7 +326,7 @@ function PrefsForm({ data }: { data: SettingsData }) {
       <Card>
         <CardContent className="grid gap-6 p-6">
           <SectionHead icon={<MapPin />} tone="bg-sky" title="Dove e in che lingua"
-            text="Le offerte fuori dalle zone scelte, o scritte in una lingua che non parli, non compaiono." />
+            text="Le offerte fuori dalle zone scelte, o in una lingua che non parli, non compaiono." />
           <Field label="Dove vuoi lavorare?">
             <Chips single options={[['places', 'In città o zone precise'], ['countries', 'In uno o più paesi interi']]}
               value={[where]} onChange={(v) => setWhere(v[0] as typeof where)} />
@@ -360,12 +360,19 @@ function PrefsForm({ data }: { data: SettingsData }) {
               {[...COUNTRY_OPTIONS].sort(byName).map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
             </select>
           </Field>
-          <Field label="Lingue in cui sai lavorare" hint="Un annuncio scritto in un’altra lingua, inglese compreso, non compare.">
+          <Field label="Lingue in cui sai lavorare"
+            hint="Non compaiono gli annunci scritti in un’altra lingua, inglese compreso, né quelli che ne chiedono una che non parli (“fluent Japanese and English”).">
             <Chips
               options={Object.keys(data.languages).map((c) => [c, languageName(c)] as [string, string])}
               value={p.languages}
               onChange={(v) => set('languages', v.length ? v : p.languages)}
             />
+          </Field>
+          <Field label="In che lingua scrivere CV e lettera"
+            hint="«Come l’annuncio»: in italiano se l’annuncio è in italiano, altrimenti in inglese. Il profilo resta uno: l’assistente traduce senza aggiungere niente.">
+            <Chips single
+              options={[['auto', 'Come l’annuncio'], ['it', 'Sempre in italiano'], ['en', 'Sempre in inglese']]}
+              value={[p.cv_language]} onChange={(v) => set('cv_language', v[0] as Prefs['cv_language'])} />
           </Field>
         </CardContent>
       </Card>

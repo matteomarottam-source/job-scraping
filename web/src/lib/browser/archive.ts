@@ -411,6 +411,7 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
       home: typeof c.home === 'string' ? c.home.trim().toUpperCase() : defaults.countries.home,
     },
     languages: languages.length ? languages : defaults.languages,
+    cv_language: (['auto', 'it', 'en'] as const).find((x) => x === d.cv_language) ?? defaults.cv_language ?? 'auto',
     sectors: { love: strs(s.love, defaults.sectors.love), like: strs(s.like, defaults.sectors.like) },
     skills: strs(d.skills, defaults.skills).map((x) => x.toLowerCase()),
     start_year: int(d.start_year, defaults.start_year, 1900, 2100),
@@ -456,12 +457,12 @@ function placesOf(v: unknown): Place[] {
 const FACT_TYPES: Record<keyof Facts, 'bool' | 'str' | 'strs' | 'nums' | 'num?'> = {
   level: 'str', senior: 'bool', track: 'str', tracks: 'strs', countries: 'strs', europe: 'bool', remote: 'bool',
   sector: 'str', ai_lab: 'bool', grad_signal: 'bool', enrolled_title: 'bool', enrolled_only: 'bool', phd: 'bool',
-  years_exp: 'num?', langs_required: 'strs', posting_lang: 'str', own_langs: 'strs', no_visa: 'bool', unpaid: 'bool',
+  years_exp: 'num?', langs_required: 'strs', langs_strict: 'strs', posting_lang: 'str', own_langs: 'strs', no_visa: 'bool', unpaid: 'bool',
   years: 'nums', summer_years: 'nums', durations: 'nums', desc_empty: 'bool', skills: 'strs', posted_at: 'str',
   title: 'str', locations: 'strs', near: 'strs', contracts: 'strs', hours: 'strs', nights: 'bool', shifts: 'bool',
 }
 // Facts added later: files written before them still load, with these values.
-const NEW_FACTS: Partial<Facts> = { title: '', locations: [], near: [], contracts: [], hours: [], nights: false, shifts: false }
+const NEW_FACTS: Partial<Facts> = { title: '', locations: [], near: [], contracts: [], hours: [], nights: false, shifts: false, langs_strict: [] }
 const isStr = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length <= max
 const isStrs = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every((x) => isStr(x, 200))
 const isNums = (v: unknown) => Array.isArray(v) && v.length <= 100 && v.every((x) => Number.isInteger(x))

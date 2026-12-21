@@ -85,11 +85,11 @@ def test_senior_rejected():
 
 def test_penalties_and_flags():
     desc = ("You must be currently enrolled in a university. 3+ years of experience required. "
-            "Fluent German is required. We do not offer visa sponsorship.")
+            "Fluent German or Dutch is required. We do not offer visa sponsorship.")
     a = assess(job("Machine Learning Intern", desc, locs=["London, UK"]), TODAY)
     assert "richiede iscrizione all'università" in a.flags
     assert "3+ anni esperienza" in a.flags
-    assert any(f.startswith("lingua: tedesco") for f in a.flags)
+    assert "lingua: tedesco" in a.flags and not a.rejected  # a choice of two: a penalty, not hidden
     assert "nessuna sponsorship visto" in a.flags
     clean = assess(job("Machine Learning Intern", "Python", locs=["London, UK"]), TODAY)
     assert a.score <= clean.score - 35
@@ -453,3 +453,37 @@ def test_contract_words_and_company_vat_number():
     assert own.contracts == ["freelance"] and own.shifts
     footer = extract_facts(job("Infermiere", "Contratto a tempo indeterminato, part-time. Acme srl - P.IVA 01234567890"))
     assert footer.contracts == ["permanent"] and footer.hours == ["part_time"]
+
+
+def test_languages_asked_as_a_must_or_as_a_choice():
+    from jobhunt.jobs.score import strict_languages
+    assert strict_languages("You must be fully bilingual, fluent in both Korean and English.") == ["ko"]
+    assert strict_languages("Languages: business fluent in German and English") == ["de"]
+    assert strict_languages("Fluency in French and/or Spanish. Visa sponsorship available.") == []
+    assert strict_languages("You speak fluent English (no French required).") == []
+    assert strict_languages("Fluent Portuguese is a plus.") == []
+    assert strict_languages("Fluent German or Dutch is required.") == []
+
+
+def test_posting_language_from_the_script():
+    from jobhunt.jobs.score import posting_language
+    korean = "Company Description 보쉬렉스로스코리아 구동 및 제어 기술의 세계적인 선도 기업인 보쉬렉스로스는 " * 6
+    japanese = "企業概要 レッドブルであなたのキャリアの新たな一歩を踏み出そう。データアナリストを募集します。" * 6
+    english = "We are looking for an engineer to join our team in Shanghai (上海) and build the platform " * 6
+    assert posting_language(korean) == "ko"
+    assert posting_language(japanese) == "ja"
+    assert posting_language(english) == "en"
+
+
+def test_a_country_chosen_shows_its_offers_if_english_is_enough():
+    from jobhunt import prefs
+    from jobhunt.jobs.score import assess
+    p = prefs.from_dict({"roles": ["ai_eng"], "levels": ["internship", "graduate"], "languages": ["en", "it"],
+                         "countries": {"first": ["IT"], "also": ["JP", "KR"], "home": "IT"}})
+    desc = "We build LLM agents with Python. " * 20
+    ok = assess(job("AI Engineer Intern", desc, ["Tokyo, Japan"]), prefs=p)
+    must = assess(job("AI Engineer Intern", desc + " You are fluent in both Japanese and English.", ["Tokyo, Japan"]), prefs=p)
+    unchosen = assess(job("AI Engineer Intern", desc, ["Singapore"]), prefs=p)
+    assert not ok.rejected
+    assert must.rejected == "chiede giapponese"
+    assert unchosen.rejected == "paese non cercato"

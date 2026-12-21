@@ -27,6 +27,7 @@ export interface Facts {
   phd: boolean
   years_exp: number | null
   langs_required: string[]
+  langs_strict: string[]
   posting_lang: string
   own_langs: string[]
   no_visa: boolean
@@ -101,12 +102,13 @@ const LANG_IT: Record<string, string> = {
   de: 'tedesco', fr: 'francese', nl: 'olandese', sv: 'svedese', da: 'danese', no: 'norvegese',
   fi: 'finlandese', pl: 'polacco', cs: 'ceco', ja: 'giapponese', zh: 'cinese', ko: 'coreano',
   he: 'ebraico', ar: 'arabo', el: 'greco', hu: 'ungherese', ro: 'rumeno', es: 'spagnolo',
-  pt: 'portoghese', it: 'italiano',
+  pt: 'portoghese', it: 'italiano', th: 'thailandese', vi: 'vietnamita', ru: 'russo',
 }
 // Languages a description can be written in (posting_language in score.py).
 const POSTING_LANG_IT: Record<string, string> = {
   de: 'tedesco', fr: 'francese', nl: 'olandese', sv: 'svedese', es: 'spagnolo', pt: 'portoghese',
-  it: 'italiano', en: 'inglese',
+  it: 'italiano', en: 'inglese', ja: 'giapponese', zh: 'cinese', ko: 'coreano', th: 'thailandese',
+  ru: 'russo', ar: 'arabo', he: 'ebraico', el: 'greco', vi: 'vietnamita',
 }
 // The language people speak at home in a country: postings in it need no flag (HOME_LANG).
 const HOME_LANG: Record<string, string> = {
@@ -246,6 +248,8 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   const spoken = new Set(p.languages)
   const writtenIn = f.posting_lang
   if (writtenIn && !spoken.has(writtenIn)) return { ...a, rejected: `annuncio in ${POSTING_LANG_IT[writtenIn] ?? writtenIn}` }
+  const must = [...new Set(f.langs_strict.filter((iso) => !spoken.has(iso)).map((iso) => LANG_IT[iso] ?? iso))].sort()
+  if (must.length) return { ...a, rejected: 'chiede ' + must.join(', ') }
 
   if (level === 'unknown' && f.grad_signal) {
     level = a.level = 'graduate'

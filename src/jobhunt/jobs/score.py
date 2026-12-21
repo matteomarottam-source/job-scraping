@@ -81,10 +81,11 @@ LANG_DESC = re.compile(
     r"(fluen\w*|native|business[- ]level|proficien\w*|excellent|very good|strong|written and spoken|"
     r"verhandlungssicher|fließend|flie[sß]end|c1|c2)[ \t]+(?:[\w-]+[ \t]+){0,4}?"
     r"(german|deutsch|french|fran[cç]ais|dutch|swedish|danish|norwegian|finnish|polish|czech|japanese|"
-    r"mandarin|chinese|korean|hebrew|arabic|greek|hungarian|romanian|spanish|portuguese|italian)\b"
-    r"(?![^.\n;]{0,30}\b(plus|nice to have|advantage|advantageous|bonus|benefit|preferred|desirable)\b)", I)
+    r"mandarin|chinese|korean|hebrew|arabic|greek|hungarian|romanian|spanish|portuguese|italian|"
+    r"thai|vietnamese|russian)\b(?![^.\n;]{0,30}\b(plus|nice to have|advantage|advantageous|bonus|benefit|preferred|desirable)\b)", I)
 LANG_DESC_REVERSE = re.compile(
-    r"\b(german|french|dutch|swedish|danish|norwegian|finnish|polish|japanese|mandarin|spanish|portuguese|italian)\b"
+    r"(?<!\bno )(?<!\bnot )\b(german|french|dutch|swedish|danish|norwegian|finnish|polish|japanese|mandarin|korean|chinese|spanish|"
+    r"portuguese|italian|thai|vietnamese|russian)\b"
     r"(?:\s+\w+){0,3}\s+(is (required|mandatory|a must)|required|mandatory)", I)
 OWN_LANG = re.compile(
     r"\b(fluent|native|proficien\w*|business[- ]level)\W+(?:\w+\W+){0,3}?"
@@ -130,14 +131,25 @@ _LANG_IT = {"german": "tedesco", "deutsch": "tedesco", "french": "francese", "fr
             "norwegian": "norvegese", "finnish": "finlandese", "polish": "polacco", "czech": "ceco",
             "japanese": "giapponese", "mandarin": "cinese", "chinese": "cinese", "korean": "coreano",
             "hebrew": "ebraico", "arabic": "arabo", "greek": "greco", "hungarian": "ungherese",
-            "romanian": "rumeno", "spanish": "spagnolo", "portuguese": "portoghese", "italian": "italiano"}
+            "romanian": "rumeno", "spanish": "spagnolo", "portuguese": "portoghese", "italian": "italiano",
+            "thai": "thailandese", "vietnamese": "vietnamita", "russian": "russo"}
 _LANG_ISO = {"german": "de", "deutsch": "de", "french": "fr", "français": "fr", "francais": "fr", "dutch": "nl",
              "swedish": "sv", "danish": "da", "norwegian": "no", "finnish": "fi", "polish": "pl", "czech": "cs",
              "japanese": "ja", "mandarin": "zh", "chinese": "zh", "korean": "ko", "hebrew": "he", "arabic": "ar",
              "greek": "el", "hungarian": "hu", "romanian": "ro", "spanish": "es", "portuguese": "pt",
-             "italian": "it"}
+             "italian": "it", "thai": "th", "vietnamese": "vi", "russian": "ru"}
 _LANG_NAMES = {"de": "tedesco", "fr": "francese", "nl": "olandese", "sv": "svedese",
-               "es": "spagnolo", "pt": "portoghese", "it": "italiano", "en": "inglese"}
+               "es": "spagnolo", "pt": "portoghese", "it": "italiano", "en": "inglese",
+               "ja": "giapponese", "zh": "cinese", "ko": "coreano", "th": "thailandese", "ru": "russo",
+               "ar": "arabo", "he": "ebraico", "el": "greco", "vi": "vietnamita"}
+# Scripts that tell the language at a glance (checked in this order: kana before the Chinese characters
+# Japanese also uses).
+_SCRIPTS = [("ko", "\uac00-\ud7af"), ("ja", "\u3040-\u30ff"), ("zh", "\u4e00-\u9fff"), ("th", "\u0e00-\u0e7f"),
+            ("ru", "\u0400-\u04ff"), ("ar", "\u0600-\u06ff"), ("he", "\u0590-\u05ff"), ("el", "\u0370-\u03ff")]
+_SCRIPT_RX = {lang: re.compile(f"[{chars}]") for lang, chars in _SCRIPTS}
+_VIETNAMESE = re.compile("[ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹđ]")
+# "French or English", "German and/or Spanish": a choice, not a must.
+_LANG_CHOICE = re.compile(r"\bor\b|/|\boder\b|\bou\b", I)
 # The language people speak at home in a country: postings in it need no flag for them.
 HOME_LANG = {"IT": "it", "DE": "de", "AT": "de", "FR": "fr", "ES": "es", "PT": "pt", "NL": "nl", "SE": "sv",
              "GB": "en", "IE": "en", "US": "en"}
@@ -163,7 +175,15 @@ def custom_matches(title: str, prefs: Prefs) -> list[str]:
 
 
 def posting_language(text: str) -> str:
-    """Main language of a description, from stopword counts ("" if too short or unclear)."""
+    """Main language of a description: from its script (Korean, Japanese...), else from stopword counts
+    ("" if too short or unclear)."""
+    sample = text[:4000]
+    latin = len(re.findall(r"[A-Za-z]", sample))
+    for lang, rx in _SCRIPT_RX.items():
+        if len(rx.findall(sample)) > max(latin, 40) / 2:
+            return lang
+    if len(_VIETNAMESE.findall(sample)) >= 15:
+        return "vi"
     words = re.findall(r"[a-zäöüßéèàçãõáíóúâêô]+", text.lower())[:800]
     if len(words) < 40:
         return ""
@@ -298,6 +318,7 @@ class Facts:
     phd: bool                  # requires a PhD
     years_exp: int | None      # fewest years of experience asked (None: not asked)
     langs_required: list[str]  # ISO codes of languages the posting requires
+    langs_strict: list[str]    # of those, the ones asked as a must, not as a choice ("French or English")
     posting_lang: str          # language the description is written in ("" unknown)
     own_langs: list[str]       # ISO codes asked "fluent/native", good news if the user speaks them
     no_visa: bool
@@ -312,6 +333,20 @@ class Facts:
     hours: list[str]           # full_time / part_time mentioned
     nights: bool               # night shifts
     shifts: bool               # shift work
+
+
+def strict_languages(desc: str) -> list[str]:
+    """ISO codes of the languages a description asks as a must: "fluent in both Korean and English" asks
+    Korean, "fluency in French and/or Spanish" leaves a choice and asks none."""
+    found = set()
+    for m in [*LANG_DESC.finditer(desc), *LANG_DESC_REVERSE.finditer(desc)]:
+        name = (m.group(2) if m.re is LANG_DESC else m.group(1)).lower()
+        before = re.split(r"[.;\n]", desc[max(0, m.start() - 15):m.start()])[-1]  # "German or Dutch is required"
+        end = re.search(r"[.;\n]", desc[m.end():])
+        clause = before + desc[m.start():m.end() + (end.start() if end else 60)][:120]
+        if not _LANG_CHOICE.search(clause):
+            found.add(_LANG_ISO[name])
+    return sorted(found)
 
 
 def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> Facts:
@@ -341,6 +376,7 @@ def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> F
         langs_required=sorted({_LANG_ISO[n] for n in
                                {m.group(2).lower() for m in LANG_DESC.finditer(desc)}
                                | {m.group(1).lower() for m in LANG_DESC_REVERSE.finditer(desc)}}),
+        langs_strict=strict_languages(desc),
         posting_lang=posting_language(desc),
         own_langs=sorted({_LANG_ISO[m.group(2).lower()] for m in OWN_LANG.finditer(desc)}),
         no_visa=bool(NO_VISA.search(desc)),
@@ -410,6 +446,10 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     written_in = f.posting_lang
     if written_in and written_in not in spoken:
         a.rejected = f"annuncio in {_LANG_NAMES.get(written_in, written_in)}"
+        return a
+    must = sorted({_LANG_IT_BY_ISO[iso] for iso in f.langs_strict if iso not in spoken})
+    if must:
+        a.rejected = "chiede " + ", ".join(must)
         return a
 
     if level == "unknown" and f.grad_signal:

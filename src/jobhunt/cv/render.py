@@ -12,6 +12,7 @@ from typing import Any
 
 import jinja2
 
+from .i18n import words
 from .select import CVModel
 
 _LATEX_SPECIALS = {
@@ -112,16 +113,18 @@ def render_tex(model: CVModel, template_path: Path) -> str:
 def render_letter(letter: dict[str, Any], name: str, contacts: list[dict[str, str]],
                   date_label: str, template_path: Path) -> str:
     """Letter spec -> LaTeX. Paragraphs are plain text (same **bold** / "quotes" rules as the CV)."""
-    recipient = letter.get("recipient") or "Hiring Team"
+    w = words(letter.get("lang", "en"))
+    recipient = letter.get("recipient") or w["recipient"]
     ctx = {
         "header": {"name": latex_escape(name), "contacts": [_contact(c) for c in contacts]},
         "date": latex_escape(date_label),
         "company": latex_escape(letter["company"]),
         "address": latex_escape(letter.get("address") or ""),
         "role": latex_escape(letter["role"]),
-        "opening": latex_escape(letter.get("opening") or f"Dear {recipient},"),
+        "subject": latex_escape(w["subject"]),
+        "opening": latex_escape(letter.get("opening") or w["opening"].format(recipient)),
         "paragraphs": [latex_escape(" ".join(str(par).split())) for par in letter["paragraphs"]],
-        "closing": latex_escape(letter.get("closing") or "Kind regards,"),
+        "closing": latex_escape(letter.get("closing") or w["closing"]),
     }
     return _env(template_path).get_template(template_path.name).render(**ctx)
 

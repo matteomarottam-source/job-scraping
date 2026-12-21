@@ -12,7 +12,9 @@ const cases = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../.
   prefs: Record<string, ScorePrefs>
   facts: Facts[]
 }
-const DEFAULTS: Prefs = { ...(cases.prefs.default as Prefs), agent: 'claude', search: { terms: [], countries: [] } }
+const DEFAULTS: Prefs = {
+  ...(cases.prefs.default as Prefs), agent: 'claude', cv_language: 'auto', search: { terms: [], countries: [] },
+}
 const NOW = new Date('2026-12-18T10:00:00Z')
 const hexOf = (i: number) => (0xa00000000000 + i).toString(16)
 
