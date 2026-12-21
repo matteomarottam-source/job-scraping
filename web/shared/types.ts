@@ -1,5 +1,8 @@
 // Types shared by the server (server/) and the React app (src/).
 
+import type { Failure } from './failure.ts'
+export type { Failure } from './failure.ts'
+
 export const STATUSES = [
   'new', 'shortlisted', 'prepared', 'applied', 'interview', 'offer', 'rejected', 'ignored',
 ] as const
@@ -123,6 +126,7 @@ export interface ProfileState {
   answered: number
   running: boolean
   lastFailed: boolean
+  failure: Failure | null // why the last round failed, when it did
 }
 
 export interface JobList {
@@ -152,6 +156,7 @@ export interface PublicTask {
   finished: number | null
   last: string
   log?: string[]
+  failure?: Failure // failed agent runs only
 }
 
 /** Claude prepares one package at a time; the rest wait in this queue. */

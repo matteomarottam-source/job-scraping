@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check, CheckCircle2, Download, FileUp, Globe, HardDrive, Heart, Loader2, MessageCircleQuestion, RotateCcw, Save, Terminal,
-  ThumbsUp, TriangleAlert, Upload, X,
+  ThumbsUp, Upload, X,
 } from 'lucide-react'
 import type { AgentInfo, Prefs, SettingsData, Track } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { FailureNote } from '@/components/failure-note'
 import { Page, PageHeader } from '@/components/page'
 import {
   useAgentName, useExportData, useImportData, useProfile, useResetProfile, useSaveSettings, useSendAnswers, useSettings,
@@ -150,12 +151,11 @@ function ProfileCard() {
           </div>
         )}
 
-        {p.lastFailed && !p.running && (
-          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border-[1.5px] border-destructive/40 bg-[#ffe9e4] p-3 text-sm">
-            <TriangleAlert className="size-4 text-destructive" />
-            <span className="flex-1">L’ultimo giro non è finito bene. Controlla che {agent} sia installato e con l’accesso fatto, poi riprova.</span>
-            <Button size="sm" variant="outline" onClick={() => start.mutate()}><RotateCcw data-icon="inline-start" /> Riprova</Button>
-          </div>
+        {p.failure && !p.running && (
+          <FailureNote
+            failure={p.failure}
+            action={<Button size="sm" variant="outline" onClick={() => start.mutate()}><RotateCcw data-icon="inline-start" /> Riprova</Button>}
+          />
         )}
       </CardContent>
     </Card>

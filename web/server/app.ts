@@ -16,7 +16,8 @@ import {
 import { AGENTS, type AgentId, makeCommands, onPath, spawnPortable } from './agents.ts'
 import { Home } from './home.ts'
 import { splitSections } from './sections.ts'
-import { TaskRunner, publicTask } from './tasks.ts'
+import { TaskRunner, publicTask, type Task } from './tasks.ts'
+import { explainFailure } from '../shared/failure.ts'
 
 const DEFAULT_PASSIONS = ['sports', 'music', 'film']
 const CV_TYPES = /\.(pdf|tex|txt|md)$/i
@@ -463,6 +464,7 @@ export function createApp(opts: AppOptions) {
     return {
       hasMaster: home.hasMaster(), cvFile: home.cvFile(), questions: home.questions(), answered: home.answeredCount(),
       running: last?.status === 'running', lastFailed: last?.status === 'failed',
+      failure: last?.status === 'failed' ? explainFailure(last.lines, agent().label) : null,
     }
   }
   const startOnboard = () => {
@@ -526,7 +528,12 @@ export function createApp(opts: AppOptions) {
     return c.json({ ...profileState(), archived })
   })
 
-  app.get('/api/tasks', (c) => c.json(runner.list()))
+  // a failed agent run says why, in plain words (the CLI's own error is in its log)
+  const withFailure = (t: Task) => ({
+    ...publicTask(t),
+    ...(t.status === 'failed' && (t.kind === 'tailor' || t.kind === 'onboard') ? { failure: explainFailure(t.lines, agent().label) } : {}),
+  })
+  app.get('/api/tasks', (c) => c.json([...runner.tasks.values()].sort((a, b) => b.started - a.started).map(withFailure)))
 
   app.get('/api/tasks/:id', (c) => {
     const t = runner.tasks.get(c.req.param('id'))
