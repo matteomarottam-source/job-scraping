@@ -19,6 +19,7 @@ import yaml
 
 from .. import paths
 from .ground import check_text
+from .i18n import long_date
 from .master import load_master
 from .render import compile_pdf, render_letter, render_tex
 from .select import SpecError, _Builder, build_cv
@@ -87,9 +88,13 @@ def cmd_letter(args) -> int:
     if words > LETTER_MAX_WORDS:
         print(f"warning: {words} words; recruiters skim, aim for {LETTER_MAX_WORDS} or fewer", file=sys.stderr)
     builder = _Builder(master, args.allow_confidential, dt.date.today())
-    contacts = builder.contacts(letter.get("header", ["phone", "email", "linkedin", "github", "location"]))
+    contacts = builder.contacts(letter.get("header", ["phone", "email", "linkedin", "github", "location"]),
+                                letter.get("header_location"))
+    if builder.errors:
+        print("Letter rejected:\n" + "\n".join(f"- {e}" for e in builder.errors), file=sys.stderr)
+        return 2
     today = dt.date.today()
-    date_label = letter.get("date") or f"{today.day} {today:%B} {today.year}"
+    date_label = letter.get("date") or long_date(today, letter.get("lang", "en"))
     name = str(master.personal.get("name", ""))
     out_dir = args.out or args.spec.parent
     out_dir.mkdir(parents=True, exist_ok=True)

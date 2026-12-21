@@ -27,7 +27,15 @@ TRACKS = {
 RANK_POINTS = [40, 30, 22, 18, 12, 10, 8, 6, 5]
 
 AGENTS = ("claude", "codex", "gemini")
-LEVELS = ("internship", "graduate")
+# internship: tirocinio; graduate: primo lavoro, neolaureati, junior; experienced: con esperienza.
+LEVELS = ("internship", "graduate", "experienced")
+CONTRACTS = {
+    "permanent": "Tempo indeterminato",
+    "fixed_term": "Tempo determinato",
+    "freelance": "Libera professione",
+    "apprenticeship": "Apprendistato",
+}
+HOURS = {"full_time": "Tempo pieno", "part_time": "Part-time"}
 
 EU_EEA_CH = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "LV", "LT",
              "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "CH", "NO", "IS", "LI"]
@@ -37,12 +45,35 @@ LANGUAGES = {
     "en": "english", "it": "italian", "de": "german", "fr": "french", "es": "spanish", "pt": "portuguese",
     "nl": "dutch", "sv": "swedish", "da": "danish", "no": "norwegian", "fi": "finnish", "pl": "polish",
     "cs": "czech", "ja": "japanese", "zh": "chinese", "ko": "korean", "he": "hebrew", "ar": "arabic",
-    "el": "greek", "hu": "hungarian", "ro": "romanian",
+    "el": "greek", "hu": "hungarian", "ro": "romanian", "th": "thai", "vi": "vietnamese", "ru": "russian",
 }
+
+# Language of the CV, letter and answers /tailor writes. auto: Italian for a posting in Italian, else English.
+CV_LANGUAGES = {"auto": "come l'annuncio", "it": "italiano", "en": "inglese"}
 
 DEFAULT_SKILLS = ["python", "llm", "large language model", "pytorch", "scikit-learn", "sklearn", "sql", "rag",
                   "retrieval", "langchain", "llamaindex", "claude", "openai", "agents", "evaluation", "prompt",
                   "embeddings", "fine-tun", "transformers", "hugging face", "xgboost", "statistics", "pandas"]
+
+
+@dataclass
+class CustomRole:
+    """A role written for this user (usually by the agent, from the CV): any job, not only the tracks
+    above. It matches a posting when one of its words is in the title and none of `exclude` is."""
+    id: str                                            # r1, r2...: what `roles` and the offers refer to
+    label: str                                         # "Infermiera di reparto"
+    words: list[str] = field(default_factory=list)     # title words in every useful language
+    exclude: list[str] = field(default_factory=list)   # title words that mean another job
+
+
+@dataclass
+class Place:
+    """A town or area where the user wants to work. The towns in `words` count as the same place
+    (an offer in Modica is fine for "Ragusa e provincia"). Searches use the name and the radius."""
+    name: str
+    words: list[str] = field(default_factory=list)
+    radius_km: int = 25
+    country: str = "IT"
 
 
 @dataclass
@@ -68,9 +99,17 @@ class Search:
 class Prefs:
     agent: str = "claude"
     roles: list[str] = field(default_factory=lambda: ["ai_eng", "ai_product", "data", "product", "swe"])
-    levels: list[str] = field(default_factory=lambda: list(LEVELS))
+    custom_roles: list[CustomRole] = field(default_factory=list)
+    levels: list[str] = field(default_factory=lambda: ["internship", "graduate"])
+    experience_years: int = 0  # years of work in the field, against "3+ years of experience"
+    contracts: list[str] = field(default_factory=list)  # wanted contracts (CONTRACTS); empty = any
+    hours: list[str] = field(default_factory=list)      # full_time / part_time; empty = any
+    nights_ok: bool = True                              # night shifts are fine
+    places: list[Place] = field(default_factory=list)   # set = only offers in these places (or remote)
+    remote_ok: bool = True
     countries: Countries = field(default_factory=Countries)
     languages: list[str] = field(default_factory=lambda: ["en", "it", "pt", "es"])
+    cv_language: str = "auto"  # CV_LANGUAGES
     sectors: Sectors = field(default_factory=Sectors)
     skills: list[str] = field(default_factory=lambda: list(DEFAULT_SKILLS))
     start_year: int = 2027
@@ -80,6 +119,9 @@ class Prefs:
 
     def rank(self, track: str) -> int | None:
         return self.roles.index(track) if track in self.roles else None
+
+    def role_label(self, key: str) -> str:
+        return TRACKS.get(key) or next((r.label for r in self.custom_roles if r.id == key), key)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -103,8 +145,15 @@ def from_dict(d: dict) -> Prefs:
         return p
     if d.get("agent") in AGENTS:
         p.agent = d["agent"]
-    p.roles = _strs(d.get("roles"), p.roles, TRACKS) or p.roles
+    p.custom_roles = _custom_roles(d.get("custom_roles"))
+    p.roles = _strs(d.get("roles"), p.roles, set(TRACKS) | {r.id for r in p.custom_roles}) or p.roles
     p.levels = _strs(d.get("levels"), p.levels, LEVELS) or p.levels
+    p.contracts = _strs(d.get("contracts"), [], CONTRACTS)
+    p.hours = _strs(d.get("hours"), [], HOURS)
+    p.places = _places(d.get("places"))
+    for key in ("nights_ok", "remote_ok"):
+        if isinstance(d.get(key), bool):
+            setattr(p, key, d[key])
     c = d.get("countries") or {}
     if isinstance(c, dict):
         p.countries.first = _strs(c.get("first"), p.countries.first, upper=True)
@@ -112,12 +161,14 @@ def from_dict(d: dict) -> Prefs:
         if isinstance(c.get("home"), str):
             p.countries.home = c["home"].strip().upper()
     p.languages = _strs(d.get("languages"), p.languages, LANGUAGES) or p.languages
+    if d.get("cv_language") in CV_LANGUAGES:
+        p.cv_language = d["cv_language"]
     s = d.get("sectors") or {}
     if isinstance(s, dict):
         p.sectors.love = _strs(s.get("love"), p.sectors.love)
         p.sectors.like = _strs(s.get("like"), p.sectors.like)
     p.skills = [x.lower() for x in _strs(d.get("skills"), p.skills)]
-    for key in ("start_year", "duration_months"):
+    for key in ("start_year", "duration_months", "experience_years"):
         if isinstance(d.get(key), int) and not isinstance(d.get(key), bool):
             setattr(p, key, d[key])
     if isinstance(d.get("enrolled"), bool):
@@ -127,6 +178,36 @@ def from_dict(d: dict) -> Prefs:
         p.search.terms = _strs(q.get("terms"), [])
         p.search.countries = _strs(q.get("countries"), [], upper=True)
     return p
+
+
+def _words(value) -> list[str]:
+    return [w.lower() for w in _strs(value, [])]
+
+
+def _custom_roles(value) -> list[CustomRole]:
+    out: list[CustomRole] = []
+    for i, r in enumerate(value if isinstance(value, list) else []):
+        if not isinstance(r, dict) or not isinstance(r.get("label"), str) or not r["label"].strip():
+            continue
+        rid = r.get("id") if isinstance(r.get("id"), str) and r["id"].strip() else f"r{i + 1}"
+        if rid in TRACKS or any(o.id == rid for o in out):
+            continue
+        label = r["label"].strip()
+        out.append(CustomRole(rid.strip(), label, _words(r.get("words")) or [label.lower()], _words(r.get("exclude"))))
+    return out
+
+
+def _places(value) -> list[Place]:
+    out: list[Place] = []
+    for r in value if isinstance(value, list) else []:
+        if not isinstance(r, dict) or not isinstance(r.get("name"), str) or not r["name"].strip():
+            continue
+        radius = r.get("radius_km")
+        country = r.get("country") if isinstance(r.get("country"), str) and len(r["country"].strip()) == 2 else "IT"
+        out.append(Place(r["name"].strip(), _words(r.get("words")),
+                         radius if isinstance(radius, int) and not isinstance(radius, bool) and radius > 0 else 25,
+                         country.strip().upper()))
+    return out
 
 
 _cache: Prefs | None = None

@@ -19,9 +19,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .i18n import cv_lang, language_name, level_name, words
 from .master import Master, flatten_text, is_todo, skill_atoms
 
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -109,26 +109,27 @@ def _parse_month(value: Any) -> tuple[int, int] | None:
     return None
 
 
-def format_month(value: Any, today: dt.date, is_end: bool = False) -> str:
+def format_month(value: Any, today: dt.date, is_end: bool = False, lang: str = "en") -> str:
+    w = words(lang)
     if value is None or value == "" or is_todo(value):
         return ""
-    if str(value).strip().lower() == "present":
-        return "Present"
+    if str(value).strip().lower() in ("present", "in corso"):
+        return w["present"]
     parsed = _parse_month(value)
     if parsed is None:
         return str(value)
     year, month = parsed
-    label = f"{MONTHS[month - 1]} {year}" if month else str(year)
+    label = f"{w['months'][month - 1]} {year}" if month else str(year)
     if is_end and (year, month) > (today.year, today.month):
-        label = f"Expected {label}"
+        label = w["expected"].format(label)
     return label
 
 
-def format_dates(dates: dict[str, Any] | None, today: dt.date) -> str:
+def format_dates(dates: dict[str, Any] | None, today: dt.date, lang: str = "en") -> str:
     if not dates:
         return ""
-    start = format_month(dates.get("start"), today)
-    end = format_month(dates.get("end"), today, is_end=True)
+    start = format_month(dates.get("start"), today, lang=lang)
+    end = format_month(dates.get("end"), today, is_end=True, lang=lang)
     if start and end and start != end:
         return f"{start} -- {end}"
     return start or end
@@ -139,8 +140,10 @@ def format_dates(dates: dict[str, Any] | None, today: dt.date) -> str:
 # ---------------------------------------------------------------------------
 
 class _Builder:
-    def __init__(self, master: Master, allow_confidential: bool, today: dt.date):
+    def __init__(self, master: Master, allow_confidential: bool, today: dt.date, lang: str = "en"):
         self.master = master
+        self.lang = cv_lang(lang)
+        self.words = words(self.lang)
         self.allow_confidential = allow_confidential
         self.today = today
         self.errors: list[str] = []
@@ -191,6 +194,11 @@ class _Builder:
             self._check_confidential(text, item, item_id)
         return " ".join(str(text).split())
 
+    def _check_numbers(self, text: str, source: dict[str, Any], where: str) -> None:
+        invented = sorted(numbers_in(text) - numbers_in(flatten_text(source)))
+        if invented:
+            self.errors.append(f"{where}: numbers not found in the master profile: {invented}")
+
     def _check_grounded(self, text: str, item: dict[str, Any], where: str) -> None:
         source = numbers_in(flatten_text(item))
         invented = sorted(numbers_in(text) - source)
@@ -223,6 +231,12 @@ class _Builder:
                 title = f"{title} -- {grade}"
         else:
             title = str(entry.get("title") or entry.get("name") or "")
+        # In another language than the master's, the spec may say the title and place again
+        # ("Laurea magistrale in ..."): same facts, so no number that the entry does not have.
+        for key in ("title", "location"):
+            if spec.get(key):
+                self._check_numbers(str(spec[key]), entry, f"{key} of {eid!r}")
+        title = str(spec.get("title") or title)
 
         bullets: list[str] = []
         extra = spec.get("extra") or []
@@ -240,9 +254,9 @@ class _Builder:
                 self.errors.append(f"Entry {eid!r}: {field_name} is still a TODO")
         return {
             "org": str(entry.get("org") or entry.get("name") or ""),
-            "location": str(entry.get("location") or ""),
+            "location": str(spec.get("location") or entry.get("location") or ""),
             "title": title,
-            "dates": format_dates(entry.get("dates"), self.today),
+            "dates": format_dates(entry.get("dates"), self.today, self.lang),
             "bullets": bullets,
         }
 
@@ -250,7 +264,7 @@ class _Builder:
         """Structured one-liners taken from entry fields (coursework, thesis)."""
         if key == "coursework":
             courses = [c for c in entry.get("coursework") or [] if not is_todo(c)]
-            return f"**Relevant coursework:** {', '.join(courses)}." if courses else None
+            return f"**{self.words['coursework']}:** {', '.join(courses)}." if courses else None
         if key == "thesis":
             thesis = entry.get("thesis") or {}
             title = thesis.get("title")
@@ -258,8 +272,8 @@ class _Builder:
                 self.warnings.append(f"Entry {eid!r}: thesis title is still a TODO, line skipped")
                 return None
             company = thesis.get("company")
-            suffix = f" (in collaboration with {company})" if company else ""
-            return f"**Thesis:** \"{title}\"{suffix}."
+            suffix = self.words["with"].format(company) if company else ""
+            return f"**{self.words['thesis']}:** \"{title}\"{suffix}."
         self.errors.append(f"Entry {eid!r}: unknown extra line {key!r}")
         return None
 
@@ -280,16 +294,19 @@ class _Builder:
                     items.append(str(skill))
             if items:
                 groups.append({"label": label, "items": items})
-        return {"kind": "skills", "title": spec.get("title", "Skills"), "groups": groups}
+        return {"kind": "skills", "title": spec.get("title", self.words["skills"]), "groups": groups}
 
-    @staticmethod
-    def _language(lang: dict[str, Any]) -> str:
-        if lang.get("cv"):
-            return str(lang["cv"])
-        level = str(lang.get("level", ""))
+    def _language(self, lang: dict[str, Any]) -> str:
+        """"English (C1, IELTS 7.5)"; in an Italian CV "Inglese (C1, IELTS 7.5)". The master's own `cv` text
+        is in its language, so only an English CV uses it (an Italian one uses `cv_it`)."""
+        own = lang.get("cv_it") if self.lang == "it" else lang.get("cv")
+        if own:
+            return str(own)
+        level = level_name(str(lang.get("level", "")), self.lang)
         cert = lang.get("cert")
         inside = f"{level}, {cert}" if cert else level
-        return f"{lang.get('lang')} ({inside})"
+        name = language_name(str(lang.get("lang", "")), self.lang)
+        return f"{name} ({inside})" if inside else name
 
     # -- summary ----------------------------------------------------------
     def summary(self, text: str | None) -> str:
@@ -304,11 +321,15 @@ class _Builder:
         return text
 
     # -- header -----------------------------------------------------------
-    def contacts(self, fields: list[str]) -> list[dict[str, str]]:
+    def contacts(self, fields: list[str], location: str | None = None) -> list[dict[str, str]]:
+        """Header contacts from `personal`. `location` says the city in the CV's language
+        ("Milano · disponibile a trasferirmi"): same facts, so no number that `personal` lacks."""
         p = self.master.personal
+        if location:
+            self._check_numbers(str(location), p, "header_location")
         out = []
         for name in fields:
-            value = p.get(name)
+            value = location if name == "location" and location else p.get(name)
             if not value or is_todo(value):
                 self.warnings.append(f"Header field {name!r} missing or TODO, skipped")
                 continue
@@ -329,7 +350,7 @@ def build_cv(
     allow_confidential: bool = False,
     today: dt.date | None = None,
 ) -> CVModel:
-    b = _Builder(master, allow_confidential, today or dt.date.today())
+    b = _Builder(master, allow_confidential, today or dt.date.today(), spec.get("lang", "en"))
     sections = []
     for section in spec.get("sections") or []:
         kind = section.get("kind", "any")
@@ -345,8 +366,9 @@ def build_cv(
 
     model = CVModel(
         header_name=str(master.personal.get("name", "")),
-        contacts=b.contacts(spec.get("header", ["phone", "email", "linkedin", "github", "location"])),
-        summary_title=spec.get("summary_title", "Summary"),
+        contacts=b.contacts(spec.get("header", ["phone", "email", "linkedin", "github", "location"]),
+                            spec.get("header_location")),
+        summary_title=spec.get("summary_title", b.words["summary"]),
         summary=b.summary(spec.get("summary")),
         sections=sections,
         warnings=b.warnings,

@@ -63,6 +63,9 @@ def cmd_collect(args) -> int:
         stats["fetched"] += 1
         if not job.title or not title_gate(job.title, job.level_hint):
             return
+        old = conn.execute("SELECT near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
+        if old and old["near"]:  # found near one of the user's places by an earlier search
+            job.near = list(dict.fromkeys([*json.loads(old["near"]), *job.near]))
         a = assess(job)
         outcome = db.upsert(conn, job, a, started)
         if a.keep:
@@ -72,7 +75,10 @@ def cmd_collect(args) -> int:
                 new_ids.append(conn.execute("SELECT id FROM jobs WHERE source=? AND source_id=?",
                                             (job.source, job.source_id)).fetchone()["id"])
 
-    if args.only in (None, "ats"):
+    if args.only in (None, "ats") and not args.company and not any(r in TRACKS for r in load_prefs().roles):
+        # the company boards are tech and business firms: for other jobs they only cost time
+        print("Bacheche aziendali saltate: sono aziende tech e business, i tuoi ruoli cercano altro.")
+    elif args.only in (None, "ats"):
         companies = load_companies(args.companies)
         if args.company:
             companies = [c for c in companies if args.company.lower() in c.name.lower()]

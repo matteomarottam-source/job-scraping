@@ -14,8 +14,8 @@ import { JobRow } from '@/components/job-row'
 import { Page, PageHeader } from '@/components/page'
 import { SectorChips } from '@/components/sectors'
 import { useMove } from '@/lib/actions'
-import { useJobs, type JobFilters } from '@/lib/api'
-import { LEVEL_LABEL, TIER_LABEL, TRACK_LABEL } from '@/lib/format'
+import { useJobs, useRoleLabels, type JobFilters } from '@/lib/api'
+import { LEVEL_LABEL, TIER_LABEL } from '@/lib/format'
 import { WEB } from '@/lib/mode'
 import { cn } from '@/lib/utils'
 
@@ -23,6 +23,7 @@ const PAGE = 50
 const ANY = 'any'
 
 export function OffersPage() {
+  const roles = useRoleLabels()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const move = useMove()
@@ -142,7 +143,7 @@ export function OffersPage() {
 
         <div id="altri-filtri" className={cn('flex-wrap items-center gap-2 sm:flex', moreFilters ? 'flex' : 'hidden')}>
           <SlidersHorizontal className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
-          <Filter label="Area" value={params.get('area')} onChange={(v) => setParam('area', v)} options={TRACK_LABEL} />
+          <Filter label="Area" value={params.get('area')} onChange={(v) => setParam('area', v)} options={roles} />
           <Filter label="Livello" value={params.get('livello')} onChange={(v) => setParam('livello', v)} options={LEVEL_LABEL} />
           <Filter label="Zona" value={params.get('zona')} onChange={(v) => setParam('zona', v)} options={TIER_LABEL} />
           {active > 0 && (

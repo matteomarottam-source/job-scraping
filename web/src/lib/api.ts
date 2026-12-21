@@ -1,9 +1,10 @@
+import { useMemo } from 'react'
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import type {
   JobDetail, JobList, Overview, PackageText, Prefs, ProfileState, PublicTask, SectorCount, SettingsData, Status, TailorQueue,
 } from '@shared/types'
-import { DEFAULT_PASSIONS } from '@/lib/format'
+import { DEFAULT_PASSIONS, TRACK_LABEL } from '@/lib/format'
 import { WEB } from '@/lib/mode'
 
 export class ApiError extends Error {}
@@ -70,6 +71,15 @@ export function usePassions(): string[] {
 
 export const useSettings = () =>
   useQuery({ queryKey: ['settings'], queryFn: () => request<SettingsData>('/api/settings'), staleTime: 60_000 })
+
+/** Names of the roles: the ready-made tracks and the user's own roles (r1, r2…). */
+export function useRoleLabels(): Record<string, string> {
+  const custom = useSettings().data?.prefs.custom_roles
+  return useMemo(
+    () => ({ ...TRACK_LABEL, ...Object.fromEntries((custom ?? []).map((r) => [r.id, r.label])) }),
+    [custom],
+  )
+}
 
 export const useProfile = () =>
   useQuery({

@@ -8,7 +8,7 @@
 // Ids: the export names each posting with 12 hex digits (48 bits). As a number that is still an exact
 // integer in JavaScript (up to 2^53), so the pages keep using numeric ids and routes like /offerte/123.
 
-import { STATUSES, type JobDetail, type JobList, type JobSummary, type Overview, type Prefs, type SectorCount,
+import { STATUSES, type CustomRole, type JobDetail, type JobList, type JobSummary, type Overview, type Place, type Prefs, type SectorCount,
   type SettingsData, type Status, type Track } from '@shared/types'
 import { type Assessment, type Facts, localToday, scoreFacts } from '@shared/score'
 import type { KV } from './kv'
@@ -390,19 +390,28 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
   const c = obj(d.countries)
   const s = obj(d.sectors)
   const q = obj(d.search)
-  const roles = strs(d.roles, defaults.roles, ix.tracks) as Track[]
-  const levels = strs(d.levels, defaults.levels, ['internship', 'graduate']) as Prefs['levels']
+  const customRoles = customRolesOf(d.custom_roles, ix.tracks)
+  const roles = strs(d.roles, defaults.roles, [...Object.keys(ix.tracks), ...customRoles.map((r) => r.id)])
+  const levels = strs(d.levels, defaults.levels, ['internship', 'graduate', 'experienced']) as Prefs['levels']
   const languages = strs(d.languages, defaults.languages, ix.languages)
   return {
     agent: (['claude', 'codex', 'gemini'] as const).find((a) => a === d.agent) ?? defaults.agent,
     roles: roles.length ? roles : defaults.roles,
+    custom_roles: customRoles,
     levels: levels.length ? levels : defaults.levels,
+    experience_years: int(d.experience_years, defaults.experience_years ?? 0, 0, 60),
+    contracts: strs(d.contracts, [], ['permanent', 'fixed_term', 'freelance', 'apprenticeship']),
+    hours: strs(d.hours, [], ['full_time', 'part_time']),
+    nights_ok: typeof d.nights_ok === 'boolean' ? d.nights_ok : (defaults.nights_ok ?? true),
+    places: placesOf(d.places),
+    remote_ok: typeof d.remote_ok === 'boolean' ? d.remote_ok : (defaults.remote_ok ?? true),
     countries: {
       first: strs(c.first, defaults.countries.first, undefined, true),
       also: strs(c.also, defaults.countries.also, undefined, true),
       home: typeof c.home === 'string' ? c.home.trim().toUpperCase() : defaults.countries.home,
     },
     languages: languages.length ? languages : defaults.languages,
+    cv_language: (['auto', 'it', 'en'] as const).find((x) => x === d.cv_language) ?? defaults.cv_language ?? 'auto',
     sectors: { love: strs(s.love, defaults.sectors.love), like: strs(s.like, defaults.sectors.like) },
     skills: strs(d.skills, defaults.skills).map((x) => x.toLowerCase()),
     start_year: int(d.start_year, defaults.start_year, 1900, 2100),
@@ -412,6 +421,35 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
   }
 }
 
+const words = (v: unknown) => strs(v, []).map((w) => w.toLowerCase())
+
+/** Same rules as prefs._custom_roles(). */
+function customRolesOf(v: unknown, tracks: Record<string, string>): CustomRole[] {
+  const out: CustomRole[] = []
+  ;(Array.isArray(v) ? v : []).forEach((raw, i) => {
+    const r = obj(raw)
+    if (typeof r.label !== 'string' || !r.label.trim()) return
+    const id = typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `r${i + 1}`
+    if (Object.hasOwn(tracks, id) || out.some((o) => o.id === id)) return
+    const label = r.label.trim()
+    const w = words(r.words)
+    out.push({ id, label, words: w.length ? w : [label.toLowerCase()], exclude: words(r.exclude) })
+  })
+  return out
+}
+
+/** Same rules as prefs._places(). */
+function placesOf(v: unknown): Place[] {
+  const out: Place[] = []
+  for (const raw of Array.isArray(v) ? v : []) {
+    const r = obj(raw)
+    if (typeof r.name !== 'string' || !r.name.trim()) continue
+    const country = typeof r.country === 'string' && r.country.trim().length === 2 ? r.country.trim().toUpperCase() : 'IT'
+    out.push({ name: r.name.trim(), words: words(r.words), radius_km: int(r.radius_km, 25, 1, 1000), country })
+  }
+  return out
+}
+
 // ------------------------------------------------------------------ checking an imported file
 // The file comes from the user's disk: it may be old, edited by hand or not ours at all. Every
 // field is checked; one bad field rejects the whole file, and the archive is left as it was.
@@ -419,15 +457,19 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
 const FACT_TYPES: Record<keyof Facts, 'bool' | 'str' | 'strs' | 'nums' | 'num?'> = {
   level: 'str', senior: 'bool', track: 'str', tracks: 'strs', countries: 'strs', europe: 'bool', remote: 'bool',
   sector: 'str', ai_lab: 'bool', grad_signal: 'bool', enrolled_title: 'bool', enrolled_only: 'bool', phd: 'bool',
-  years_exp: 'num?', langs_required: 'strs', posting_lang: 'str', own_langs: 'strs', no_visa: 'bool', unpaid: 'bool',
+  years_exp: 'num?', langs_required: 'strs', langs_strict: 'strs', posting_lang: 'str', own_langs: 'strs', no_visa: 'bool', unpaid: 'bool',
   years: 'nums', summer_years: 'nums', durations: 'nums', desc_empty: 'bool', skills: 'strs', posted_at: 'str',
+  title: 'str', locations: 'strs', near: 'strs', contracts: 'strs', hours: 'strs', nights: 'bool', shifts: 'bool',
 }
+// Facts added later: files written before them still load, with these values.
+const NEW_FACTS: Partial<Facts> = { title: '', locations: [], near: [], contracts: [], hours: [], nights: false, shifts: false, langs_strict: [] }
 const isStr = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length <= max
 const isStrs = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every((x) => isStr(x, 200))
 const isNums = (v: unknown) => Array.isArray(v) && v.length <= 100 && v.every((x) => Number.isInteger(x))
 
 function isFacts(v: unknown): v is Facts {
   const f = obj(v)
+  for (const [k, x] of Object.entries(NEW_FACTS)) if (f[k] === undefined) f[k] = structuredClone(x)
   const ok = (Object.keys(FACT_TYPES) as (keyof Facts)[]).every((k) => {
     const x = f[k]
     switch (FACT_TYPES[k]) {

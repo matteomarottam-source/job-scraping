@@ -25,13 +25,15 @@ import { TaskDialog } from '@/components/tasks-indicator'
 import { useMove } from '@/lib/actions'
 import {
   useAgentName, useJob, useOpenFolder, usePackageText, useQueueSpot, useSaveDescription, useSaveNotes, useTailor, useTasks,
+  useRoleLabels,
 } from '@/lib/api'
 import { toBlocks, splitLinks } from '@/lib/description'
-import { LEVEL_LABEL, STATUS_LABEL, TRACK_LABEL, ago, place, reasonLabel } from '@/lib/format'
+import { LEVEL_LABEL, STATUS_LABEL, ago, place, reasonLabel } from '@/lib/format'
 import { WEB } from '@/lib/mode'
 import { cn } from '@/lib/utils'
 
 export function JobPage() {
+  const roles = useRoleLabels()
   const id = Number(useParams().id)
   const { data: job, isLoading, error } = useJob(id)
   const navigate = useNavigate()
@@ -81,7 +83,7 @@ export function JobPage() {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <StatusBadge status={job.status} />
             <Badge variant="outline" className="h-6 rounded-[6px] px-2.5 font-normal">{LEVEL_LABEL[job.level]}</Badge>
-            <Badge variant="outline" className="h-6 rounded-[6px] px-2.5 font-normal">{TRACK_LABEL[job.track]}</Badge>
+            <Badge variant="outline" className="h-6 rounded-[6px] px-2.5 font-normal">{roles[job.track] ?? job.track}</Badge>
             <SectorTag sector={job.sector} withLabel className="px-1" />
             {!job.active && <Badge variant="destructive" className="h-6 rounded-[6px] px-2.5">Non più online</Badge>}
           </div>

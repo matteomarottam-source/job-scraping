@@ -3,10 +3,10 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Check, CheckCircle2, Download, FileUp, Globe, HardDrive, Heart, Loader2, LogOut, MessageCircleQuestion, RotateCcw, Save,
-  Terminal, ThumbsUp, Upload, UserRound, X,
+  ArrowDown, ArrowUp, Briefcase, Check, CheckCircle2, Download, FileSignature, FileUp, HardDrive, Heart, Loader2, LogOut,
+  MapPin, MessageCircleQuestion, Pencil, Plus, RotateCcw, Save, Terminal, ThumbsUp, Upload, UserRound, X,
 } from 'lucide-react'
-import type { AgentInfo, Prefs, SettingsData, Track } from '@shared/types'
+import type { AgentInfo, CustomRole, LevelPref, Place, Prefs, SettingsData } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -237,11 +237,24 @@ function Interview({ questions }: { questions: { id: string; question: string; h
 }
 
 // ------------------------------------------------------------------ preferences
+const LEVELS: [LevelPref, string][] = [
+  ['internship', 'Tirocinio'], ['graduate', 'Primo lavoro o neolaureato'], ['experienced', 'Con esperienza'],
+]
+const CONTRACTS: [string, string][] = [
+  ['permanent', 'Tempo indeterminato'], ['fixed_term', 'Tempo determinato'], ['freelance', 'Libera professione'],
+  ['apprenticeship', 'Apprendistato'],
+]
+const HOURS: [string, string][] = [['full_time', 'Tempo pieno'], ['part_time', 'Part-time']]
+
 function PrefsForm({ data }: { data: SettingsData }) {
   const [p, setP] = useState<Prefs>(data.prefs)
+  const [where, setWhere] = useState<'places' | 'countries'>(data.prefs.places.length ? 'places' : 'countries')
   const save = useSaveSettings()
-  const dirty = useMemo(() => JSON.stringify(p) !== JSON.stringify(data.prefs), [p, data.prefs])
+  // what is saved: in "paesi interi" mode the places are dropped
+  const out = useMemo<Prefs>(() => (where === 'countries' ? { ...p, places: [] } : p), [p, where])
+  const dirty = useMemo(() => JSON.stringify(out) !== JSON.stringify(data.prefs), [out, data.prefs])
   const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => setP((old) => ({ ...old, [key]: value }))
+  const noPlace = where === 'places' && !p.places.length
 
   // leaving with unsaved changes: ask the browser to warn
   useEffect(() => {
@@ -257,45 +270,88 @@ function PrefsForm({ data }: { data: SettingsData }) {
 
       <Card>
         <CardContent className="grid gap-6 p-6">
-          <SectionHead icon={<Heart />} tone="bg-peach" title="Cosa cerchi" text="Decide quali offerte vedi e con che punteggio. Il primo ruolo vale di più." />
-          <Field label="Ruoli" hint="In ordine di priorità: clicca per aggiungere o togliere.">
-            <RolePicker tracks={data.tracks} value={p.roles} onChange={(v) => set('roles', v)} />
-          </Field>
-          <Field label="Livello">
-            <Chips
-              options={[['internship', 'Tirocinio'], ['graduate', 'Graduate e junior']]}
-              value={p.levels}
-              onChange={(v) => set('levels', (v.length ? v : p.levels) as Prefs['levels'])}
-            />
-          </Field>
-          <div className="grid gap-6 sm:grid-cols-3">
-            <Field label="Anno di inizio">
-              <Input type="number" min={2024} max={2035} value={p.start_year} className="h-10 bg-card"
-                onChange={(e) => set('start_year', Number(e.target.value) || p.start_year)} />
-            </Field>
-            <Field label="Durata (mesi)">
-              <Input type="number" min={1} max={24} value={p.duration_months} className="h-10 bg-card"
-                onChange={(e) => set('duration_months', Number(e.target.value) || p.duration_months)} />
-            </Field>
-            <Field label="Durante il tirocinio sarai iscritto all’università?">
-              <Chips single options={[['yes', 'Sì'], ['no', 'No, mi sarò laureato']]} value={[p.enrolled ? 'yes' : 'no']}
-                onChange={(v) => set('enrolled', v[0] === 'yes')} />
-            </Field>
-          </div>
+          <SectionHead icon={<Briefcase />} tone="bg-peach" title="Che lavoro cerchi"
+            text="Le offerte che non corrispondono a nessuno di questi ruoli non compaiono. Il primo ruolo vale di più." />
+          <RoleList
+            tracks={data.tracks} roles={p.roles} custom={p.custom_roles}
+            onChange={(roles, custom_roles) => setP((old) => ({ ...old, roles, custom_roles }))}
+          />
         </CardContent>
       </Card>
 
       <Card>
         <CardContent className="grid gap-6 p-6">
-          <SectionHead icon={<Globe />} tone="bg-sky" title="Dove e in che lingua" text="Paesi in cima alla lista, quelli che vanno bene con un visto e le lingue che parli." />
-          <Field label="Paesi dove vuoi andare" hint="Valgono di più nel punteggio.">
-            <CountryPicker value={p.countries.first} onChange={(first) => set('countries', { ...p.countries, first })} />
+          <SectionHead icon={<FileSignature />} tone="bg-sun" title="Esperienza e contratto"
+            text="Che livello di esperienza hai e che tipo di lavoro ti va bene." />
+          <Field label="Livello" hint="Puoi sceglierne più di uno.">
+            <Chips options={LEVELS} value={p.levels}
+              onChange={(v) => set('levels', (v.length ? v : p.levels) as Prefs['levels'])} />
           </Field>
-          <Field label="Vanno bene anche (serve un visto)">
-            <CountryPicker compact value={p.countries.also} exclude={p.countries.first}
-              onChange={(also) => set('countries', { ...p.countries, also })} />
+          {p.levels.includes('experienced') && (
+            <Field label="Anni di esperienza nel tuo campo" hint="Le offerte che chiedono molti anni in più perdono punti.">
+              <Input type="number" min={0} max={60} value={p.experience_years} className="h-10 w-28 bg-card"
+                onChange={(e) => set('experience_years', Math.max(0, Number(e.target.value) || 0))} />
+            </Field>
+          )}
+          <Field label="Contratto" hint="Se non scegli niente va bene qualsiasi contratto.">
+            <Chips options={CONTRACTS} value={p.contracts} onChange={(v) => set('contracts', v)} />
           </Field>
-          <Field label="Il tuo paese" hint="Se non è tra i preferiti, le offerte lì contano un po’ meno.">
+          <div className="grid gap-6 sm:grid-cols-2">
+            <Field label="Orario" hint="Se non scegli niente va bene qualsiasi orario.">
+              <Chips options={HOURS} value={p.hours} onChange={(v) => set('hours', v)} />
+            </Field>
+            <Field label="Turni di notte">
+              <Chips single options={[['yes', 'Vanno bene'], ['no', 'Preferisco di no']]} value={[p.nights_ok ? 'yes' : 'no']}
+                onChange={(v) => set('nights_ok', v[0] === 'yes')} />
+            </Field>
+          </div>
+          {p.levels.includes('internship') && (
+            <div className="grid gap-6 rounded-xl bg-muted/60 p-4 sm:grid-cols-3">
+              <Field label="Tirocinio: anno di inizio">
+                <Input type="number" min={2024} max={2035} value={p.start_year} className="h-10 bg-card"
+                  onChange={(e) => set('start_year', Number(e.target.value) || p.start_year)} />
+              </Field>
+              <Field label="Durata (mesi)">
+                <Input type="number" min={1} max={24} value={p.duration_months} className="h-10 bg-card"
+                  onChange={(e) => set('duration_months', Number(e.target.value) || p.duration_months)} />
+              </Field>
+              <Field label="Durante il tirocinio sarai iscritto all’università?">
+                <Chips single options={[['yes', 'Sì'], ['no', 'No, mi sarò laureato']]} value={[p.enrolled ? 'yes' : 'no']}
+                  onChange={(v) => set('enrolled', v[0] === 'yes')} />
+              </Field>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="grid gap-6 p-6">
+          <SectionHead icon={<MapPin />} tone="bg-sky" title="Dove e in che lingua"
+            text="Le offerte fuori dalle zone scelte, o in una lingua che non parli, non compaiono." />
+          <Field label="Dove vuoi lavorare?">
+            <Chips single options={[['places', 'In città o zone precise'], ['countries', 'In uno o più paesi interi']]}
+              value={[where]} onChange={(v) => setWhere(v[0] as typeof where)} />
+          </Field>
+          {where === 'places' ? (
+            <>
+              <PlaceList places={p.places} onChange={(places) => set('places', places)} />
+              <Field label="Lavoro da remoto">
+                <Chips single options={[['yes', 'Va bene anche da remoto'], ['no', 'Solo in presenza']]}
+                  value={[p.remote_ok ? 'yes' : 'no']} onChange={(v) => set('remote_ok', v[0] === 'yes')} />
+              </Field>
+            </>
+          ) : (
+            <>
+              <Field label="Paesi dove vuoi lavorare" hint="Valgono di più nel punteggio.">
+                <CountryPicker value={p.countries.first} onChange={(first) => set('countries', { ...p.countries, first })} />
+              </Field>
+              <Field label="Vanno bene anche (serve un visto)">
+                <CountryPicker compact value={p.countries.also} exclude={p.countries.first}
+                  onChange={(also) => set('countries', { ...p.countries, also })} />
+              </Field>
+            </>
+          )}
+          <Field label="Il tuo paese" hint="Le offerte qui valgono sempre, anche se non è tra i paesi scelti.">
             <select
               value={p.countries.home}
               onChange={(e) => set('countries', { ...p.countries, home: e.target.value })}
@@ -305,12 +361,19 @@ function PrefsForm({ data }: { data: SettingsData }) {
               {[...COUNTRY_OPTIONS].sort(byName).map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
             </select>
           </Field>
-          <Field label="Lingue che parli bene (almeno B2)" hint="Gli annunci che chiedono altre lingue perdono punti.">
+          <Field label="Lingue in cui sai lavorare"
+            hint="Non compaiono gli annunci scritti in un’altra lingua, inglese compreso, né quelli che ne chiedono una che non parli (“fluent Japanese and English”).">
             <Chips
               options={Object.keys(data.languages).map((c) => [c, languageName(c)] as [string, string])}
               value={p.languages}
               onChange={(v) => set('languages', v.length ? v : p.languages)}
             />
+          </Field>
+          <Field label="In che lingua scrivere CV e lettera"
+            hint="«Come l’annuncio»: in italiano se l’annuncio è in italiano, altrimenti in inglese. Il profilo resta uno: l’assistente traduce senza aggiungere niente.">
+            <Chips single
+              options={[['auto', 'Come l’annuncio'], ['it', 'Sempre in italiano'], ['en', 'Sempre in inglese']]}
+              value={[p.cv_language]} onChange={(v) => set('cv_language', v[0] as Prefs['cv_language'])} />
           </Field>
         </CardContent>
       </Card>
@@ -323,18 +386,21 @@ function PrefsForm({ data }: { data: SettingsData }) {
             label="Competenze da cercare negli annunci"
             hint={WEB
               ? 'Parole come compaiono negli annunci: python, excel, cad, sql… Online contano solo quelle dell’elenco che jobhunt cerca ogni notte.'
-              : 'Parole come compaiono negli annunci: python, excel, cad, sql…'}
+              : 'Parole come compaiono negli annunci: excel, triage, autocad, sql…'}
           >
             <TagInput value={p.skills} onChange={(v) => set('skills', v.map((x) => x.toLowerCase()))} placeholder="Aggiungi e premi Invio" />
           </Field>
           {!WEB && (
             <>
-              <Field label="Ricerche su LinkedIn e Indeed" hint="Brevi, in inglese. Se lasci vuoto uso le ricerche predefinite.">
-                <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. strategy consulting intern" />
+              <Field label="Ricerche su LinkedIn e Indeed"
+                hint="Come le scriveresti tu sul sito, nella lingua del posto. Se lasci vuoto cerco i nomi dei tuoi ruoli.">
+                <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. infermiere" />
               </Field>
-              <Field label="Paesi in cui cercare" hint="Se lasci vuoto uso quelli predefiniti.">
-                <CountryPicker compact value={p.search.countries} onChange={(countries) => set('search', { ...p.search, countries })} />
-              </Field>
+              {where === 'countries' && (
+                <Field label="Paesi in cui cercare" hint="Se lasci vuoto cerco nei paesi scelti qui sopra.">
+                  <CountryPicker compact value={p.search.countries} onChange={(countries) => set('search', { ...p.search, countries })} />
+                </Field>
+              )}
             </>
           )}
         </CardContent>
@@ -349,20 +415,161 @@ function PrefsForm({ data }: { data: SettingsData }) {
       >
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-card p-3 brut sm:pl-5">
           <span className="basis-full text-sm sm:basis-auto sm:flex-1">
-            {dirty ? 'Hai modifiche non salvate.' : data.savedByUser ? 'Tutto salvato.' : 'Valori iniziali: controllali e salva.'}
+            {noPlace ? 'Aggiungi almeno una zona, o scegli “paesi interi”.'
+              : dirty ? 'Hai modifiche non salvate.'
+                : data.savedByUser ? 'Tutto salvato.' : 'Prima di cercare offerte controlla queste scelte e salva.'}
           </span>
           {dirty && (
-            <Button variant="ghost" size="lg" onClick={() => setP(data.prefs)}>
+            <Button variant="ghost" size="lg" onClick={() => { setP(data.prefs); setWhere(data.prefs.places.length ? 'places' : 'countries') }}>
               <X data-icon="inline-start" /> Annulla
             </Button>
           )}
-          <Button size="xl" className="flex-1 sm:flex-none" disabled={(!dirty && data.savedByUser) || save.isPending} onClick={() => save.mutate(p)}>
+          <Button size="xl" className="flex-1 sm:flex-none" disabled={noPlace || (!dirty && data.savedByUser) || save.isPending} onClick={() => save.mutate(out)}>
             {save.isPending ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Save data-icon="inline-start" />}
             Salva e ricalcola i punteggi
           </Button>
         </div>
       </div>
     </>
+  )
+}
+
+/** The roles in order of priority: the user's own (any job) and the ready-made tech and business tracks. */
+function RoleList({ tracks, roles, custom, onChange }: {
+  tracks: Record<string, string>; roles: string[]; custom: CustomRole[]
+  onChange: (roles: string[], custom: CustomRole[]) => void
+}) {
+  const [draft, setDraft] = useState('')
+  const [editing, setEditing] = useState<string | null>(null)
+  const [presets, setPresets] = useState(false)
+  const byId = new Map(custom.map((r) => [r.id, r]))
+  const move = (i: number, d: number) => {
+    const next = [...roles]
+    ;[next[i], next[i + d]] = [next[i + d], next[i]]
+    onChange(next, custom)
+  }
+  const remove = (key: string) => onChange(roles.filter((r) => r !== key), custom.filter((r) => r.id !== key))
+  const update = (role: CustomRole) => onChange(roles, custom.map((r) => (r.id === role.id ? role : r)))
+  const add = () => {
+    const label = draft.trim()
+    if (!label) return
+    let n = custom.length + 1
+    while (byId.has(`r${n}`)) n += 1
+    const role: CustomRole = { id: `r${n}`, label, words: [label.toLowerCase()], exclude: [] }
+    onChange([...roles, role.id], [...custom, role])
+    setDraft('')
+    setEditing(role.id)
+  }
+  return (
+    <div className="grid gap-3">
+      <ol className="grid gap-2">
+        {roles.map((key, i) => {
+          const own = byId.get(key)
+          return (
+            <li key={key} className="rounded-xl border-[1.5px] border-ink bg-card p-3">
+              <div className="flex items-center gap-2">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-[6px] bg-primary text-xs font-bold text-ink">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{own?.label ?? tracks[key] ?? key}</p>
+                  {own ? (
+                    <p className="truncate text-xs text-muted-foreground">Nei titoli: {own.words.join(', ')}</p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">Ruolo già pronto (tech e business)</p>
+                  )}
+                </div>
+                {own && (
+                  <Button variant="ghost" size="icon-sm" aria-label={`Modifica ${own.label}`} onClick={() => setEditing(editing === key ? null : key)}>
+                    <Pencil />
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon-sm" aria-label="Sposta su" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label="Sposta giù" disabled={i === roles.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+                <Button variant="ghost" size="icon-sm" aria-label="Togli" disabled={roles.length === 1} onClick={() => remove(key)}><X /></Button>
+              </div>
+              {own && editing === key && (
+                <div className="mt-3 grid gap-4 border-t pt-3">
+                  <Field label="Nome">
+                    <Input value={own.label} className="h-10 bg-card" onChange={(e) => update({ ...own, label: e.target.value })} />
+                  </Field>
+                  <Field label="Parole che compaiono nei titoli degli annunci"
+                    hint="Basta una per far comparire l’offerta. Scrivi le varianti: maschile e femminile, singolare e plurale, altre lingue.">
+                    <TagInput value={own.words} placeholder="es. infermiere"
+                      onChange={(words) => words.length && update({ ...own, words: words.map((w) => w.toLowerCase()) })} />
+                  </Field>
+                  <Field label="Parole da escludere" hint="Se il titolo ne contiene una, l’offerta è di un altro lavoro.">
+                    <TagInput value={own.exclude} placeholder="es. coordinatore"
+                      onChange={(exclude) => update({ ...own, exclude: exclude.map((w) => w.toLowerCase()) })} />
+                  </Field>
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Aggiungi un ruolo, es. Infermiera di reparto"
+          className="h-10 min-w-56 flex-1 bg-card" />
+        <Button type="submit" variant="outline" size="lg" disabled={!draft.trim()}><Plus data-icon="inline-start" /> Aggiungi</Button>
+      </form>
+      <div>
+        <Button variant="ghost" size="sm" onClick={() => setPresets(!presets)}>
+          {presets ? 'Nascondi i ruoli già pronti' : 'Ruoli già pronti per tech e business'}
+        </Button>
+        {presets && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {Object.keys(tracks).filter((t) => !roles.includes(t)).map((t) => (
+              <Chip key={t} on={false} onClick={() => onChange([...roles, t], custom)}><Plus className="size-3.5" /> {tracks[t]}</Chip>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Towns or areas, each with the nearby towns that count as the same place and a radius for the searches. */
+function PlaceList({ places, onChange }: { places: Place[]; onChange: (v: Place[]) => void }) {
+  const [draft, setDraft] = useState('')
+  const update = (i: number, pl: Place) => onChange(places.map((x, j) => (j === i ? pl : x)))
+  const add = () => {
+    const name = draft.trim()
+    if (!name || places.some((x) => x.name.toLowerCase() === name.toLowerCase())) return
+    onChange([...places, { name, words: [], radius_km: 25, country: 'IT' }])
+    setDraft('')
+  }
+  return (
+    <div className="grid gap-3">
+      {places.map((pl, i) => (
+        <div key={pl.name} className="grid gap-3 rounded-xl border-[1.5px] border-ink bg-card p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <MapPin className="size-4 shrink-0" />
+            <p className="flex-1 font-semibold">{pl.name}</p>
+            <label className="flex items-center gap-2 text-sm">
+              entro
+              <Input type="number" min={1} max={300} value={pl.radius_km} className="h-9 w-20 bg-card"
+                onChange={(e) => update(i, { ...pl, radius_km: Math.max(1, Number(e.target.value) || 1) })} />
+              km
+            </label>
+            <select value={pl.country} aria-label="Paese"
+              onChange={(e) => update(i, { ...pl, country: e.target.value })}
+              className="h-9 rounded-lg border-[1.5px] border-ink bg-card px-2 text-sm">
+              {[...COUNTRY_OPTIONS].sort(byName).map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
+            </select>
+            <Button variant="ghost" size="icon-sm" aria-label={`Togli ${pl.name}`} onClick={() => onChange(places.filter((_, j) => j !== i))}><X /></Button>
+          </div>
+          <Field label="Comuni che contano come questa zona"
+            hint="Un’offerta che nomina uno di questi posti è nella zona. Le ricerche su Indeed e LinkedIn usano anche il raggio.">
+            <TagInput value={pl.words} placeholder="es. Modica, Vittoria"
+              onChange={(words) => update(i, { ...pl, words: words.map((w) => w.toLowerCase()) })} />
+          </Field>
+        </div>
+      ))}
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Aggiungi una città o una zona, es. Ragusa"
+          className="h-10 min-w-56 flex-1 bg-card" />
+        <Button type="submit" variant="outline" size="lg" disabled={!draft.trim()}><Plus data-icon="inline-start" /> Aggiungi</Button>
+      </form>
+    </div>
   )
 }
 
@@ -537,23 +744,6 @@ function Chips({ options, value, onChange, single }: {
           </Chip>
         )
       })}
-    </div>
-  )
-}
-
-function RolePicker({ tracks, value, onChange }: { tracks: Record<string, string>; value: Track[]; onChange: (v: Track[]) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {value.map((t, i) => (
-        <Chip key={t} on onClick={() => value.length > 1 && onChange(value.filter((x) => x !== t))}>
-          <span className="flex size-5 items-center justify-center rounded-[5px] bg-primary text-xs font-bold text-ink">{i + 1}</span>
-          {tracks[t] ?? t}
-          {value.length > 1 && <X className="size-3.5 opacity-70" />}
-        </Chip>
-      ))}
-      {(Object.keys(tracks) as Track[]).filter((t) => !value.includes(t)).map((t) => (
-        <Chip key={t} on={false} onClick={() => onChange([...value, t])}>{tracks[t]}</Chip>
-      ))}
     </div>
   )
 }

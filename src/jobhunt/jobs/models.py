@@ -22,3 +22,4 @@ class Job:
     posted_at: str = ""         # YYYY-MM-DD
     apply_url: str = ""
     company_category: str = ""  # from config/companies.yaml (ai_lab, sports, gaming, ...)
+    near: list[str] = field(default_factory=list)  # places (prefs.Place.name) whose search found it

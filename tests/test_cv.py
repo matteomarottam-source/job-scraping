@@ -157,3 +157,50 @@ def test_ground_ignores_markdown_headings(master):
     from jobhunt.cv.ground import check_text
 
     assert check_text("## Nota (sotto i 300 caratteri)\nI added 160 tests.", master) == []
+
+
+def test_italian_cv_dates_lines_and_languages(master):
+    it = spec([{"item": "acme_audit", "text": "Ha verificato una pipeline e aggiunto 160 test."}])
+    it["lang"] = "it"
+    it["sections"][0]["entries"][0] |= {"title": "Tirocinio in machine learning", "location": "Torino"}
+    it["sections"].insert(1, {"kind": "education", "entries": [{"id": "msc"}]})
+    cv = build_cv(master, it, today=TODAY)
+    exp, edu, skills = cv.sections
+    assert exp["entries"][0] | {"bullets": []} == {"org": "Acme", "location": "Torino",
+                                                   "title": "Tirocinio in machine learning",
+                                                   "dates": "set 2026 -- dic 2026", "bullets": []}
+    assert edu["entries"][0]["dates"] == "nov 2024 -- mar 2027 (prevista)"
+    assert skills["title"] == "Competenze" and cv.summary_title == "Profilo"
+    assert skills["groups"][1]["items"] == ["Inglese (C1, IELTS 7.0)"]
+    english = build_cv(master, spec(["acme_audit"]), today=TODAY)
+    assert english.sections[1]["groups"][1]["items"] == ["English (C1, IELTS 7.0)"]
+
+
+def test_translated_title_cannot_add_numbers(master):
+    s = spec(["acme_audit"])
+    s["sections"][0]["entries"][0]["title"] = "Tirocinio di 6 mesi"
+    with pytest.raises(SpecError, match="title of 'acme'"):
+        build_cv(master, s, today=TODAY)
+
+
+def test_italian_letter_defaults():
+    from pathlib import Path
+    from jobhunt.cv.render import render_letter
+    tpl = Path(__file__).resolve().parents[1] / "cv" / "templates" / "cover_letter_a4.tex.j2"
+    tex = render_letter({"company": "ASP Ragusa", "role": "Infermiere", "paragraphs": ["Testo."], "lang": "it"},
+                        "Ada", [], "21 dicembre 2026", tpl)
+    assert "Gentile responsabile della selezione," in tex and "Cordiali saluti," in tex
+    assert "Oggetto: candidatura per Infermiere" in tex
+    english = render_letter({"company": "X", "role": "Intern", "paragraphs": ["Text."]}, "Ada", [], "1 May", tpl)
+    assert "Dear Hiring Team," in english and "Re: Intern" in english
+
+
+def test_header_location_in_the_cv_language(master):
+    s = spec(["acme_audit"])
+    s["header"] = ["email", "location"]
+    s["header_location"] = "Torino"
+    cv = build_cv(master, s, today=TODAY)
+    assert {"text": "Torino"} in cv.contacts
+    s["header_location"] = "Torino (10100)"
+    with pytest.raises(SpecError, match="header_location"):
+        build_cv(master, s, today=TODAY)

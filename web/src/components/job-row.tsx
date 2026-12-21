@@ -5,7 +5,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CompanyMark, ScoreBadge, SectorTag } from '@/components/job-bits'
-import { LEVEL_LABEL, TRACK_LABEL, ago, place } from '@/lib/format'
+import { LEVEL_LABEL, ago, place } from '@/lib/format'
+import { useRoleLabels } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 interface Props {
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Props) {
+  const roles = useRoleLabels()
   return (
     <li
       data-selected={selected || undefined}
@@ -50,7 +52,7 @@ export function JobRow({ job, selected, onInterested, onDiscard, onFocus }: Prop
           {LEVEL_LABEL[job.level]}
         </Badge>
         <Badge variant="secondary" className="h-6 rounded-[6px] px-2.5 font-medium">
-          {TRACK_LABEL[job.track]}
+          {roles[job.track] ?? job.track}
         </Badge>
       </div>
       <span className="hidden w-24 shrink-0 text-right text-xs text-muted-foreground lg:block">
