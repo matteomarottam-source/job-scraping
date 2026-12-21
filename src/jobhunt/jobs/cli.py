@@ -72,7 +72,7 @@ def cmd_collect(args) -> int:
 
     def store(job) -> None:
         stats["fetched"] += 1
-        if not job.title or not title_gate(job.title, job.level_hint):
+        if not job.title or not title_gate(job.title, job.level_hint, any_rank=args.everyone):
             return
         old = conn.execute("SELECT near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
         if old and old["near"]:  # found near one of the user's places by an earlier search

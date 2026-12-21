@@ -6,14 +6,25 @@ jobspy:
   hours_old: 336            # last 14 days
   queries_per_run: 10
   delay_seconds: [5, 10]    # pause between two queries
+  # Searches for each role (prefs.TRACKS): a user searches the roles they chose, the night
+  # collection of jobhunt web all of them, one role after the other. Used when the user wrote no
+  # searches of their own (Settings); their own roles (custom_roles) search their names.
+  roles:
+    ai_eng: [AI engineer intern, machine learning intern, LLM intern, junior machine learning engineer]
+    ai_product: [AI product intern, AI solutions engineer graduate, AI graduate program]
+    data: [data science intern, data analyst intern, junior data analyst]
+    product: [product manager intern, associate product manager, product graduate program]
+    swe: [software engineer intern, junior software engineer, software engineering graduate]
+    consulting: [consulting intern, junior consultant, strategy consulting graduate]
+    engineering: [mechanical engineering intern, engineering graduate program, junior process engineer,
+                  R&D engineering intern, industrial engineering intern]
+    operations: [supply chain intern, operations graduate program, procurement intern, junior project manager]
+    finance: [finance intern, financial analyst graduate, controlling intern, audit graduate]
+  # Searches when no role has any (kept for configs written before `roles`).
   terms:
     - AI engineer intern
     - machine learning intern
     - data science intern
-    - LLM intern
-    - AI graduate program
-    - junior machine learning engineer
-    - AI product intern
   locations:                # priority: EU, Switzerland, Nordics, Portugal; UK after
     - {location: Germany, country_indeed: germany}
     - {location: Netherlands, country_indeed: netherlands}
