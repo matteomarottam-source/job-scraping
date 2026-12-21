@@ -37,7 +37,7 @@ export function getArchive(): Archive {
 
 const LATER = 'Nella versione web questa funzione arriva più avanti'
 const NO_TASKS = { running: null, queue: [], unprepared: 0 }
-const NO_PROFILE = { hasMaster: false, cvFile: null, questions: [], answered: 0, running: false, lastFailed: false }
+const NO_PROFILE = { hasMaster: false, cvFile: null, questions: [], answered: 0, running: false, lastFailed: false, failure: null }
 
 /** Answers one request of the pages, as the local server would. Throws ArchiveError on errors. */
 export async function handle(url: string, init: RequestInit | undefined, a: Archive = getArchive()): Promise<unknown> {
