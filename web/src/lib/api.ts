@@ -342,3 +342,27 @@ export function useImportData() {
     onError: (e) => toast.error(e.message),
   })
 }
+
+// ------------------------------------------------------------------ web version: the account
+export type Account = { email: string; name: string | null; role: 'admin' | 'user' }
+
+/** Who is logged in on the site (the Worker's /auth/me). Null where there is no login, as in `npm run dev:web`. */
+export function useAccount() {
+  return useQuery({
+    queryKey: ['account'],
+    enabled: WEB,
+    retry: false,
+    staleTime: Infinity,
+    queryFn: async (): Promise<Account | null> => {
+      const res = await fetch('/auth/me', { headers: { Accept: 'application/json' } })
+      if (!res.ok || !(res.headers.get('Content-Type') ?? '').includes('json')) return null
+      return res.json() as Promise<Account>
+    },
+  })
+}
+
+/** Closes the session on the server, then the login page. The data of this browser stays here. */
+export async function logout() {
+  await fetch('/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null)
+  location.assign('/auth/login')
+}

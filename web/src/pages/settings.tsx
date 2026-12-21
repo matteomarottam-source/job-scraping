@@ -3,8 +3,8 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDown, ArrowUp, Briefcase, Check, CheckCircle2, Download, FileSignature, FileUp, HardDrive, Heart, Loader2, MapPin,
-  MessageCircleQuestion, Pencil, Plus, RotateCcw, Save, Terminal, ThumbsUp, Upload, X,
+  ArrowDown, ArrowUp, Briefcase, Check, CheckCircle2, Download, FileSignature, FileUp, HardDrive, Heart, Loader2, LogOut,
+  MapPin, MessageCircleQuestion, Pencil, Plus, RotateCcw, Save, Terminal, ThumbsUp, Upload, UserRound, X,
 } from 'lucide-react'
 import type { AgentInfo, CustomRole, LevelPref, Place, Prefs, SettingsData } from '@shared/types'
 import { Button } from '@/components/ui/button'
@@ -18,8 +18,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { FailureNote } from '@/components/failure-note'
 import { Page, PageHeader } from '@/components/page'
 import {
-  useAgentName, useExportData, useImportData, useProfile, useResetProfile, useSaveSettings, useSendAnswers, useSettings,
-  useStartOnboard, useTasks, useUploadCv,
+  logout, useAccount, useAgentName, useExportData, useImportData, useProfile, useResetProfile, useSaveSettings, useSendAnswers,
+  useSettings, useStartOnboard, useTasks, useUploadCv,
 } from '@/lib/api'
 import { SECTORS, SECTOR_LABEL, countryName } from '@/lib/format'
 import { WEB } from '@/lib/mode'
@@ -57,6 +57,7 @@ export function SettingsPage() {
         {error && <p className="text-destructive">Non riesco a leggere le impostazioni: {error.message}</p>}
         {data && <PrefsForm key={JSON.stringify(data.prefs)} data={data} />}
         {WEB && <DataCard />}
+        {WEB && <AccountCard />}
       </div>
     </Page>
   )
@@ -664,6 +665,29 @@ function DataCard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </Card>
+  )
+}
+
+// ------------------------------------------------------------------ web version: who is logged in
+function AccountCard() {
+  const { data: account } = useAccount()
+  const [leaving, setLeaving] = useState(false)
+  if (!account) return null
+  return (
+    <Card>
+      <CardContent className="grid gap-5 p-6">
+        <SectionHead
+          icon={<UserRound />} tone="bg-sky" title="Account"
+          text={`Sei entrato con l’account Google ${account.email}. Se esci, i dati di questo browser restano qui.`}
+        />
+        <div>
+          <Button variant="outline" size="lg" disabled={leaving} onClick={() => { setLeaving(true); void logout() }}>
+            {leaving ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <LogOut data-icon="inline-start" />}
+            Esci
+          </Button>
+        </div>
+      </CardContent>
     </Card>
   )
 }
