@@ -199,7 +199,7 @@ function ApplicationCard({ job }: { job: JobSummary }) {
       } else if (last?.status === 'failed') {
         hint = (
           <span className="flex items-center gap-1.5 text-destructive">
-            <AlertTriangle className="size-3.5" /> {agent} non è riuscito a finire il pacchetto
+            <AlertTriangle className="size-3.5 shrink-0" /> {last.failure?.title ?? `${agent} non è riuscito a finire il pacchetto`}
           </span>
         )
         actions = (

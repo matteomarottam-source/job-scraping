@@ -7,7 +7,7 @@
 #   app:   ~/jobhunt        (o $JOBHUNT_APP)
 #   dati:  ~/jobhunt-data   (o $JOBHUNT_HOME): CV, profilo, offerte, candidature
 
-set -euo pipefail
+set -Eeuo pipefail
 
 REPO_URL="https://github.com/matteomarottam-source/job-scraping.git"
 APP_DIR="${JOBHUNT_APP:-$HOME/jobhunt}"
@@ -23,18 +23,37 @@ ask() { # ask "domanda" -> risposta (legge dal terminale anche con curl | bash)
   if [ -r /dev/tty ]; then read -r -p "$1 " answer </dev/tty || true; fi
   printf '%s' "$answer"
 }
+STEP="preparazione"
+step() { STEP="$2"; say "Passo $1 di 5: $2"; }
+# any command that fails stops the script: say where, so the message is not just the last error
+trap 'printf "\n\033[31mX  L’installazione si è fermata durante: %s.\033[0m\n   Leggi il messaggio qui sopra, poi rilancia lo stesso comando: riparte da dove serve.\n" "$STEP" >&2' ERR
+
+# Homebrew asks for the Mac password through sudo: with `curl | bash` the script's input is the
+# download, not the keyboard, so it must read from the terminal (/dev/tty) and the user must be an admin.
+install_homebrew() {
+  if ! id -Gn | tr ' ' '\n' | grep -qx admin; then
+    die "Per installare Homebrew serve un utente amministratore del Mac. Accedi con un account amministratore (o chiedi a chi lo è di installare Homebrew da https://brew.sh) e rilancia."
+  fi
+  if [ ! -r /dev/tty ]; then
+    die "Non riesco a chiederti la password del Mac da qui. Installa Homebrew a parte da https://brew.sh, poi rilancia questo comando."
+  fi
+  say "Installo Homebrew: ti chiederà la password del Mac (mentre la scrivi non compare nulla, è normale)"
+  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" </dev/tty
+}
 
 # ---------------------------------------------------------------- 1. programmi necessari
-say "Controllo i programmi necessari (git, Node.js, uv, Tectonic)"
+step 1 "programmi necessari (git, Node.js, uv, Tectonic)"
 if [ "$OS" = "Darwin" ]; then
-  if ! have brew; then
-    say "Installo Homebrew (ti chiederà la password del Mac)"
-    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-  fi
   if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi
   if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi
+  if ! have brew; then
+    install_homebrew
+    if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi
+    if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi
+    have brew || die "Homebrew non risulta installato. Installalo da https://brew.sh e rilancia questo comando."
+  fi
   for pkg in git node uv tectonic; do
-    if ! have "$pkg"; then brew install "$pkg"; fi
+    if have "$pkg"; then echo "   $pkg: già presente"; else echo "   $pkg: lo installo"; brew install "$pkg"; fi
   done
 else
   have git || die "Installa git (es. sudo apt install git) e rilancia."
@@ -52,6 +71,7 @@ if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt
 fi
 
 # ---------------------------------------------------------------- 2. l'app
+step 2 "scarico l'app"
 if [ -d "$APP_DIR/.git" ]; then
   say "Aggiorno l'app in $APP_DIR"
   git -C "$APP_DIR" pull --ff-only
@@ -68,11 +88,13 @@ if [ "$OS" != "Darwin" ] && ! have tectonic && [ ! -x tools/tectonic ]; then
 fi
 
 say "Installo le dipendenze (qualche minuto la prima volta)"
+STEP="installazione delle dipendenze"
 uv sync --extra jobspy
 npm --prefix web install --no-audit --no-fund
 npm --prefix web run build
 
 # ---------------------------------------------------------------- 3. l'agente AI
+step 3 "agente AI"
 mkdir -p "$DATA_DIR"
 AGENT=""
 if [ -f "$DATA_DIR/settings.json" ]; then
@@ -98,7 +120,7 @@ case "$AGENT" in
 esac
 
 # ---------------------------------------------------------------- 4. prova dei PDF
-say "Provo a creare un CV di esempio (la prima volta Tectonic scarica i suoi pacchetti)"
+step 4 "prova dei PDF (la prima volta Tectonic scarica i suoi pacchetti)"
 if JOBHUNT_HOME="$DATA_DIR" uv run jobhunt-cv build cv/example/profiles/example.yaml \
     --master cv/example/master_profile.yaml --out "$DATA_DIR/output/esempio" >/dev/null; then
   echo "   OK: $DATA_DIR/output/esempio"
@@ -107,6 +129,7 @@ else
 fi
 
 # ---------------------------------------------------------------- 5. icona per avviarlo
+step 5 "icona per avviarlo"
 LAUNCHER=""
 if [ "$OS" = "Darwin" ]; then
   LAUNCHER="$HOME/Desktop/jobhunt.command"
@@ -118,11 +141,17 @@ EOF
   chmod +x "$LAUNCHER"
 fi
 
-say "Fatto!"
+trap - ERR
+say "Installazione completata"
+echo "App:        $APP_DIR"
+echo "Tuoi dati:  $DATA_DIR"
+echo ""
 echo "Ancora due passi:"
 echo "  1. Accedi all'agente una volta: apri il Terminale, scrivi '$AGENT' e segui le istruzioni per il login."
 if [ -n "$LAUNCHER" ]; then
-  echo "  2. Fai doppio clic su 'jobhunt' sulla Scrivania: si apre nel browser. Carica il tuo CV da Impostazioni."
+  echo "  2. Fai doppio clic su 'jobhunt' sulla Scrivania ($LAUNCHER): si apre nel browser."
+  echo "     La prima volta macOS può chiedere conferma: clic destro sull'icona > Apri."
+  echo "     Poi vai in Impostazioni e carica il tuo CV."
 else
   echo "  2. Avvia con:  cd $APP_DIR && JOBHUNT_HOME=$DATA_DIR npm start   e carica il tuo CV da Impostazioni."
 fi

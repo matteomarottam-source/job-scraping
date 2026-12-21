@@ -60,10 +60,12 @@ export function agentCommand(agent: AgentId, skill: Skill, args: string, where: 
   const outside = path.resolve(where.home) !== path.resolve(where.app) // the data folder is not the project
   switch (agent) {
     case 'codex':
-      // workspace-write sandbox: it can only write in the project and in the data folder, with no network
+      // workspace-write sandbox: it can only write in the project and in the data folder, with no network.
+      // Spelled out instead of --full-auto, which recent Codex versions no longer accept.
       return {
         cmd: 'codex',
-        args: ['exec', '--full-auto', '--skip-git-repo-check', ...(outside ? ['--add-dir', where.home] : []), prompt],
+        args: ['exec', '--sandbox', 'workspace-write', '-c', 'approval_policy="never"', '--skip-git-repo-check',
+          ...(outside ? ['--add-dir', where.home] : []), prompt],
         json: false,
       }
     case 'gemini':
