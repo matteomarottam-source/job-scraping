@@ -54,7 +54,7 @@ export const SECTOR_LABEL: Record<string, string> = {
 export const LEVEL_LABEL: Record<Level, string> = {
   internship: 'Tirocinio',
   graduate: 'Graduate',
-  unknown: 'Junior',
+  unknown: 'Livello non indicato',
 }
 
 export const TIER_LABEL: Record<string, string> = {

@@ -18,7 +18,7 @@ export interface JobSummary {
   company: string
   score: number
   level: Level
-  track: Track
+  track: string // a Track, or the id of one of the user's own roles (r1, r2…)
   tier: Tier
   countries: string[]
   location: string
@@ -87,10 +87,35 @@ export interface AgentInfo {
 }
 
 /** HOME/settings.json, every field filled in (src/jobhunt/prefs.py). */
+/** A role written for this user (prefs.CustomRole): any job, not only the tracks. */
+export interface CustomRole {
+  id: string
+  label: string
+  words: string[]    // title words, in every useful language
+  exclude: string[]  // title words that mean another job
+}
+
+/** A town or area where the user wants to work; `words` are the towns that count as the same place. */
+export interface Place {
+  name: string
+  words: string[]
+  radius_km: number
+  country: string
+}
+
+export type LevelPref = 'internship' | 'graduate' | 'experienced'
+
 export interface Prefs {
   agent: AgentId
-  roles: Track[]
-  levels: ('internship' | 'graduate')[]
+  roles: string[]          // Track keys and CustomRole ids, first = most points
+  custom_roles: CustomRole[]
+  levels: LevelPref[]
+  experience_years: number
+  contracts: string[]      // permanent, fixed_term, freelance, apprenticeship; empty = any
+  hours: string[]          // full_time, part_time; empty = any
+  nights_ok: boolean
+  places: Place[]          // set = only offers in these places (or remote, if remote_ok)
+  remote_ok: boolean
   countries: { first: string[]; also: string[]; home: string }
   languages: string[]
   sectors: { love: string[]; like: string[] }

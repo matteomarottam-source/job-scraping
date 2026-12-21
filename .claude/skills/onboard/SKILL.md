@@ -82,31 +82,85 @@ che l'utente cerca. Controlla e compila:
   (exit 3 = più di una pagina: togli o accorcia).
 
 ### 3. Preferenze proposte → `HOME/onboarding/proposta_preferenze.json`
-Un JSON con solo i campi che sai dedurre (la dashboard li applica se l'utente non ha ancora
-salvato le sue Impostazioni):
+jobhunt serve a chiunque, non solo a chi lavora nel tech: un'infermiera, un cuoco, un'avvocata. Le
+preferenze decidono quali offerte l'utente vede, quindi devono descrivere **il suo** lavoro, nella
+**sua** zona e nelle **sue** lingue. Scrivi un JSON con i campi che sai dedurre (la dashboard li
+applica se l'utente non ha ancora salvato le sue Impostazioni). Esempio per un'infermiera di Ragusa:
 ```json
 {
-  "roles": ["consulting", "engineering"],
-  "levels": ["internship", "graduate"],
-  "languages": ["en", "it"],
-  "skills": ["python", "matlab", "excel"],
-  "start_year": 2027,
-  "duration_months": 6,
-  "enrolled": false,
-  "countries": {"first": ["DE", "NL", "CH"], "also": ["GB"], "home": "IT"},
-  "sectors": {"love": ["sports"], "like": []},
-  "search": {"terms": ["strategy consulting intern", "mechanical engineering intern"], "countries": ["DE", "NL"]}
+  "custom_roles": [
+    {"id": "r1", "label": "Infermiera di reparto",
+     "words": ["infermiere", "infermiera", "infermieri", "infermiere/a", "nurse"],
+     "exclude": ["oss", "operatore socio sanitario", "coordinatore", "coordinatrice"]},
+    {"id": "r2", "label": "Infermiera domiciliare", "words": ["infermiere domiciliare", "infermiera domiciliare", "adi"]}
+  ],
+  "roles": ["r1", "r2"],
+  "levels": ["graduate", "experienced"],
+  "experience_years": 2,
+  "contracts": [],
+  "hours": [],
+  "nights_ok": true,
+  "places": [{"name": "Ragusa", "words": ["modica", "vittoria", "comiso", "scicli", "pozzallo", "ispica",
+              "santa croce camerina", "chiaramonte gulfi", "acate", "monterosso almo", "giarratana"],
+              "radius_km": 30, "country": "IT"}],
+  "remote_ok": false,
+  "languages": ["it"],
+  "countries": {"first": [], "also": [], "home": "IT"},
+  "skills": ["triage", "gestione della terapia", "medicazioni", "blsd", "prelievi"],
+  "sectors": {"love": ["health"], "like": ["public"]},
+  "search": {"terms": ["infermiere", "infermiera", "infermiere domiciliare"], "countries": []}
 }
 ```
-- `roles`, in ordine di priorità, tra: `ai_eng`, `ai_product`, `data`, `product`, `swe`,
-  `consulting`, `engineering`, `operations`, `finance`.
-- `languages`: codici ISO 639-1 delle lingue che parla ad almeno livello B2.
-- `skills`: 10–25 parole chiave in minuscolo, come comparirebbero in un annuncio.
-- `enrolled`: true solo se sarà ancora iscritto all'università durante il tirocinio.
-- `sectors`: scrivilo sempre (anche `{"love": [], "like": []}` se non lo sai); chiavi tra sports, music, film, gaming, ai, tech, finance, consulting, mobility,
-  aerospace, energy, health, consumer, industry, public.
-- `search.terms`: 6–10 ricerche in inglese per LinkedIn/Indeed, brevi (3–4 parole).
-- `countries`: codici ISO a due lettere.
+
+**Ruoli.** `roles` è l'elenco in ordine di priorità; ogni voce è un ruolo pronto oppure l'`id` di un
+ruolo in `custom_roles`.
+- I ruoli pronti valgono solo per profili tech e business: `ai_eng`, `ai_product`, `data`,
+  `product`, `swe`, `consulting`, `engineering`, `operations`, `finance`. Usali solo se il CV è
+  davvero di quel tipo.
+- Per tutto il resto scrivi `custom_roles` (2–5 ruoli, i più vicini al CV per primi):
+  - `id`: `r1`, `r2`… unici;
+  - `label`: il nome del ruolo, nella lingua dell'utente;
+  - `words`: le parole che compaiono **nel titolo** degli annunci di quel lavoro, in minuscolo, nelle
+    lingue dei posti dove cerca. Metti tutte le varianti: maschile e femminile, singolare e plurale,
+    con la barra ("infermiere/a"), le sigle usate davvero. Un titolo con una di queste parole è un
+    candidato;
+  - `exclude`: le parole che nel titolo indicano un altro lavoro simile (per un'infermiera: OSS,
+    coordinatore; per uno chef: lavapiatti).
+
+**Livello ed esperienza.** `levels` tra `internship` (tirocinio), `graduate` (primo lavoro,
+neolaureati, junior) ed `experienced` (con esperienza). Chi ha già lavorato nel suo campo ha
+`experienced`, più `experience_years` (anni di lavoro nel campo, contati dal CV). Metti `internship`
+solo se cerca un tirocinio: solo allora contano `start_year`, `duration_months` ed `enrolled`
+(`enrolled` è true solo se sarà ancora iscritto all'università durante il tirocinio).
+
+**Contratto e orario.** `contracts` tra `permanent`, `fixed_term`, `freelance`, `apprenticeship`;
+`hours` tra `full_time`, `part_time`; `nights_ok` se i turni di notte vanno bene. Se il CV non lo
+dice lascia `[]` (va bene tutto) e `true`, e chiedilo nelle domande.
+
+**Dove.** Sono limiti veri: un'offerta fuori zona non compare.
+- Se l'utente vuole lavorare in città o zone precise, usa `places`: `name` è la città o il
+  capoluogo, `words` sono i comuni vicini che contano come la stessa zona (scrivi solo comuni che
+  esistono davvero e sono entro il raggio; nel dubbio lasciali fuori), `radius_km` il raggio,
+  `country` il codice ISO del paese. Al primo giro di solito non lo sai: lascia `places` vuoto e
+  chiedilo nelle domande ("In quali città o zone vuoi lavorare? Quanto sei disposta a spostarti?").
+  Quando le risposte lo dicono, scrivi `places`.
+- Se vuole muoversi tra paesi interi, lascia `places` vuoto e usa `countries`: `first` i paesi dove
+  vuole andare, `also` quelli che vanno bene con un visto, `home` il suo paese. Le offerte in paesi
+  non elencati (né `first`, né `also`, né `home`) non compaiono.
+
+**Lingue.** `languages`: codici ISO 639-1 delle lingue in cui sa **lavorare** (almeno B2). Un
+annuncio scritto in un'altra lingua, inglese compreso, non compare: non mettere `en` se l'inglese
+non è da lavoro.
+
+**Il resto.**
+- `skills`: 10–25 parole chiave in minuscolo, come comparirebbero in un annuncio del suo campo,
+  nella lingua degli annunci.
+- `sectors`: scrivilo sempre (anche `{"love": [], "like": []}` se non lo sai); chiavi tra sports,
+  music, film, gaming, ai, tech, finance, consulting, mobility, aerospace, energy, health, consumer,
+  industry, public.
+- `search.terms`: 4–10 ricerche brevi per LinkedIn e Indeed, scritte come le scriverebbe una persona
+  **nella lingua del posto** in cui cerca (in Italia: "infermiere", non "nurse"). Senza livello o
+  città: quelli li aggiunge l'app. `search.countries` lascialo vuoto se ci sono `places`.
 
 ### 4. Domande → `HOME/onboarding/questions.json`
 Un array di al massimo 8 domande, le più utili per prime:
@@ -114,8 +168,10 @@ Un array di al massimo 8 domande, le più utili per prime:
 [{"id": "acme_result", "question": "In Acme hai detto di aver automatizzato il report: quanto tempo si risparmiava?", "hint": "Anche una stima va bene, se è onesta."}]
 ```
 Chiedi ciò che rende il CV più forte o che serve per candidarsi: risultati e numeri delle
-esperienze, date mancanti, livello delle lingue, data di laurea, quando può iniziare, paesi e
-ruoli che cerca, settori che ama, cittadinanza e permessi. Non ripetere domande già risposte in
+esperienze, date mancanti, livello delle lingue, data di laurea, quando può iniziare, settori che
+ama, cittadinanza e permessi. Se non lo sai già, chiedi sempre **dove** vuole lavorare (città o
+zone, quanto è disposta a spostarsi, se va bene anche all'estero), **che lavoro** cerca (conferma
+dei ruoli che hai proposto) e **che contratto e orario** (indeterminato, part-time, turni di notte). Non ripetere domande già risposte in
 `answers.md`. Se il profilo è completo, scrivi `[]`.
 
 ### 5. Messaggio finale (italiano, breve)

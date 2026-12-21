@@ -12,7 +12,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from ..location import COUNTRIES
+from ..location import COUNTRIES, detect_countries
 from ..models import Job
 from ..text import html_to_text
 
@@ -26,10 +26,13 @@ class Query:
     location: str
     country_indeed: str
     category: str = ""   # set for sector searches: results get this company category
+    place: str = ""      # set for searches around one of the user's places: results are "near" it
+    distance: int = 0    # miles around the place (0: the site's default)
 
 
 def build_queries(cfg: dict) -> list[Query]:
-    return [Query(term, loc["location"], loc.get("country_indeed", ""))
+    return [Query(term, loc["location"], loc.get("country_indeed", ""), place=loc.get("place", ""),
+                  distance=loc.get("distance", 0))
             for loc in cfg.get("locations", []) for term in cfg.get("terms", [])]
 
 
@@ -40,14 +43,31 @@ def search_location(iso: str) -> dict:
     return {"location": pretty, "country_indeed": _INDEED.get(iso, name)}
 
 
+def place_location(place) -> dict:
+    """One of the user's places -> a JobSpy location searched within its radius."""
+    loc = search_location(place.country)
+    return {"location": f"{place.name}, {loc['location']}", "country_indeed": loc["country_indeed"],
+            "distance": max(5, round(place.radius_km / 1.609)), "place": place.name}
+
+
 def search_config(cfg: dict, prefs) -> dict:
-    """config/search.yaml adjusted to the user's preferences: their terms and countries when set,
-    and sector searches only for the sectors they love."""
+    """config/search.yaml adjusted to the user's preferences: their terms; their places, or else
+    their countries; sector searches only for the sectors they love."""
     cfg = dict(cfg)
     if prefs.search.terms:
         cfg["terms"] = list(prefs.search.terms)
-    if prefs.search.countries:
+    elif prefs.custom_roles:  # their own roles and no searches written: search the roles' names
+        cfg["terms"] = [r.label for r in prefs.custom_roles if r.id in prefs.roles]
+    wanted = [*prefs.countries.first, *prefs.countries.also, *([prefs.countries.home] if prefs.countries.home else [])]
+    if prefs.places:
+        cfg["locations"] = [place_location(pl) for pl in prefs.places]
+    elif prefs.search.countries:
         cfg["locations"] = [search_location(iso) for iso in prefs.search.countries]
+    else:
+        # the default locations, but only in countries the user chose; none left -> the chosen ones
+        kept = [loc for loc in cfg.get("locations", [])
+                if set(detect_countries([loc.get("location", "")])) & set(wanted)]
+        cfg["locations"] = kept or [search_location(iso) for iso in dict.fromkeys(wanted)]
     sec = cfg.get("sectors")
     if isinstance(sec, dict):
         cfg["sectors"] = {k: v for k, v in sec.items()
@@ -94,6 +114,7 @@ def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
                 site_name=use_sites, search_term=q.term, location=q.location,
                 country_indeed=q.country_indeed or "usa", results_wanted=cfg.get("results_per_query", 15),
                 hours_old=cfg.get("hours_old", 336), fetch_description=False,
+                **({"distance": q.distance} if q.distance else {}),
                 # HTML, turned into text below like the other sources: "plain" would lose every line break
                 description_format="html", verbose=0,
             )
@@ -119,4 +140,5 @@ def run_queries(queries: list[Query], cfg: dict, log=print) -> Iterator[Job]:
                 description=html_to_text(_clean(r.get("description"))), employment_type=_clean(r.get("job_type")),
                 level_hint=_clean(r.get("job_level")).lower().replace(" ", "_"),
                 posted_at=_clean(r.get("date_posted"))[:10], company_category=q.category,
+                near=[q.place] if q.place else [],
             )

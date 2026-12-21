@@ -9,6 +9,9 @@ export type Tier = 'A' | 'B' | 'C' | 'IT' | '?'
 
 /** What a posting says, independent of who reads it (Facts in score.py). */
 export interface Facts {
+  title: string
+  locations: string[]
+  near: string[]
   level: Level
   senior: boolean
   track: string
@@ -34,12 +37,37 @@ export interface Facts {
   desc_empty: boolean
   skills: string[]
   posted_at: string
+  contracts: string[]
+  hours: string[]
+  nights: boolean
+  shifts: boolean
+}
+
+export interface CustomRole {
+  id: string
+  label: string
+  words: string[]
+  exclude: string[]
+}
+
+export interface Place {
+  name: string
+  words: string[]
+  radius_km: number
+  country: string
 }
 
 /** The preferences the score needs (the matching fields of settings.json, already checked). */
 export interface ScorePrefs {
   roles: string[]
+  custom_roles: CustomRole[]
   levels: string[]
+  experience_years: number
+  contracts: string[]
+  hours: string[]
+  nights_ok: boolean
+  places: Place[]
+  remote_ok: boolean
   countries: { first: string[]; also: string[]; home: string }
   languages: string[]
   sectors: { love: string[]; like: string[] }
@@ -75,9 +103,52 @@ const LANG_IT: Record<string, string> = {
   he: 'ebraico', ar: 'arabo', el: 'greco', hu: 'ungherese', ro: 'rumeno', es: 'spagnolo',
   pt: 'portoghese', it: 'italiano',
 }
-// Languages a description can be written in, besides English (posting_language in score.py).
+// Languages a description can be written in (posting_language in score.py).
 const POSTING_LANG_IT: Record<string, string> = {
   de: 'tedesco', fr: 'francese', nl: 'olandese', sv: 'svedese', es: 'spagnolo', pt: 'portoghese',
+  it: 'italiano', en: 'inglese',
+}
+// The language people speak at home in a country: postings in it need no flag (HOME_LANG).
+const HOME_LANG: Record<string, string> = {
+  IT: 'it', DE: 'de', AT: 'de', FR: 'fr', ES: 'es', PT: 'pt', NL: 'nl', SE: 'sv', GB: 'en', IE: 'en', US: 'en',
+}
+const TRACK_KEYS = new Set(['ai_eng', 'ai_product', 'data', 'product', 'swe', 'consulting', 'engineering', 'operations', 'finance'])
+const CONTRACT_IT: Record<string, string> = {
+  permanent: 'tempo indeterminato', fixed_term: 'tempo determinato', freelance: 'libera professione',
+  apprenticeship: 'apprendistato',
+}
+const HOURS_IT: Record<string, string> = { full_time: 'tempo pieno', part_time: 'part-time' }
+
+/** Lower case, no accents, single spaces (norm_text in score.py). */
+export function normText(text: string): string {
+  return text.normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/\s+/g, ' ')
+}
+
+/** Is `word` (or a phrase) in the normalised text, as whole words? */
+export function hasWord(text: string, word: string): boolean {
+  const w = normText(word).trim()
+  if (!w) return false
+  return new RegExp('(?<![a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![a-z0-9])').test(text)
+}
+
+/** Ids of the user's own roles whose words are in the title (and none of their exclusions). */
+export function customMatches(title: string, p: ScorePrefs): string[] {
+  const t = normText(title)
+  return p.custom_roles
+    .filter((r) => r.words.some((w) => hasWord(t, w)) && !r.exclude.some((w) => hasWord(t, w)))
+    .map((r) => r.id)
+}
+
+/** The user's place the posting is in (named in its location, or found by a search around it). */
+function placeOf(f: Facts, p: ScorePrefs): string | null {
+  const where = normText(f.locations.join(' | '))
+  for (const pl of p.places) {
+    if ([pl.name, ...pl.words].some((w) => hasWord(where, w))) return pl.name
+  }
+  for (const pl of p.places) {
+    if (f.near.includes(pl.name) && (!f.countries.length || f.countries.includes(pl.country))) return pl.name
+  }
+  return null
 }
 
 // Sector names in the reasons: short ones for the passions, otherwise the label in lower case
@@ -144,7 +215,7 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   // The candidate track the user ranks highest; none of them wanted -> rank null.
   let track = f.track
   let rank: number | null = null
-  for (const t of f.tracks) {
+  for (const t of [...f.tracks, ...customMatches(f.title, p)]) {
     const r = p.roles.indexOf(t)
     if (r >= 0 && (rank === null || r < rank)) [rank, track] = [r, t]
   }
@@ -160,13 +231,32 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
     a.reasons.push(reason)
   }
 
-  if (f.senior && level === 'unknown') return { ...a, rejected: 'ruolo senior' }
-  if (rank === null || (rank >= 2 && level === 'unknown')) return { ...a, rejected: 'fuori target' }
+  const experienced = p.levels.includes('experienced')
+  if (f.senior && level === 'unknown' && !experienced) return { ...a, rejected: 'ruolo senior' }
+  if (rank === null || (rank >= 2 && level === 'unknown' && !experienced)) return { ...a, rejected: 'fuori target' }
   if (level !== 'unknown' && !p.levels.includes(level)) return { ...a, rejected: 'livello non cercato' }
+
+  // Where and in which language are limits, not points.
+  const place = p.places.length ? placeOf(f, p) : null
+  if (p.places.length) {
+    if (place === null && !(f.remote && p.remote_ok)) return { ...a, rejected: 'fuori zona' }
+  } else if (tier === 'C') {
+    return { ...a, rejected: 'paese non cercato' }
+  }
+  const spoken = new Set(p.languages)
+  const writtenIn = f.posting_lang
+  if (writtenIn && !spoken.has(writtenIn)) return { ...a, rejected: `annuncio in ${POSTING_LANG_IT[writtenIn] ?? writtenIn}` }
 
   if (level === 'unknown' && f.grad_signal) {
     level = a.level = 'graduate'
     add(18, '+18 junior/neolaureati (dalla descrizione)')
+  } else if (level === 'unknown' && experienced) {
+    if (f.senior) {
+      a.flags.push('ruolo senior')
+      add(15, '+15 ruolo senior')
+    } else {
+      add(28, '+28 livello adatto a chi ha esperienza')
+    }
   } else if (level === 'internship') {
     add(30, '+30 tirocinio')
   } else if (level === 'graduate') {
@@ -178,15 +268,25 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   }
 
   const points = RANK_POINTS[Math.min(rank, RANK_POINTS.length - 1)]
-  add(points, `+${points} ruolo ${track}`)
+  const roleName = TRACK_KEYS.has(track) ? track : (p.custom_roles.find((r) => r.id === track)?.label ?? track)
+  add(points, `+${points} ruolo ${roleName}`)
 
-  const tierPoints = TIER_POINTS[tier]
-  add(tierPoints, `+${tierPoints} zona ${tier}` + (f.countries.length ? ` (${f.countries.join(', ')})` : ''))
-  if (tier === 'IT') {
-    const home = p.countries.home
-    a.flags.push(home === 'IT' ? 'Italia' : home || 'nel tuo paese')
+  if (p.places.length) {
+    if (place !== null) {
+      add(20, `+20 zona ${place}`)
+      a.flags.push(place)
+    } else {
+      add(10, '+10 da remoto')
+    }
+  } else {
+    const tierPoints = TIER_POINTS[tier]
+    add(tierPoints, `+${tierPoints} zona ${tier}` + (f.countries.length ? ` (${f.countries.join(', ')})` : ''))
+    if (tier === 'IT') {
+      const home = p.countries.home
+      a.flags.push(home === 'IT' ? 'Italia' : home || 'nel tuo paese')
+    }
+    if (tier === 'B') a.flags.push('serve visto?')
   }
-  if (tier === 'B' || tier === 'C') a.flags.push('serve visto?')
 
   if (f.remote) a.flags.push('remoto')
 
@@ -205,6 +305,23 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
     add(5, '+5 AI lab')
   }
 
+  // ---- contract, hours, shifts: what the posting says against what the user wants
+  for (const key of f.contracts) a.flags.push(CONTRACT_IT[key] ?? key)
+  if (p.contracts.length && f.contracts.length) {
+    if (f.contracts.some((c) => p.contracts.includes(c))) add(5, '+5 contratto che cerchi')
+    else add(-15, '-15 contratto diverso da quello che cerchi')
+  }
+  if (p.hours.length && f.hours.length && !f.hours.some((h) => p.hours.includes(h))) {
+    a.flags.push(HOURS_IT[f.hours[0]] ?? f.hours[0])
+    add(-10, '-10 orario diverso da quello che cerchi')
+  }
+  if (f.nights) {
+    a.flags.push('turni di notte')
+    if (!p.nights_ok) add(-15, '-15 turni di notte')
+  } else if (f.shifts) {
+    a.flags.push('lavoro su turni')
+  }
+
   // ---- penalties and flags from the description
   if (!p.enrolled && f.enrolled_only) {
     a.flags.push("richiede iscrizione all'università")
@@ -216,21 +333,17 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   }
   if (f.years_exp !== null) {
     const need = f.years_exp
-    if (need >= 3) {
+    const gap = need - Math.max(0, p.experience_years) // years asked beyond the ones the user has
+    if (gap >= 3) {
       a.flags.push(`${need}+ anni esperienza`)
       add(-20, `-20 chiede ${need}+ anni`)
-    } else if (need === 2) {
-      a.flags.push('2 anni esperienza')
-      add(-5, '-5 chiede 2 anni')
+    } else if (gap === 2) {
+      a.flags.push(`${need} anni esperienza`)
+      add(-5, `-5 chiede ${need} anni`)
     }
   }
-  const spoken = new Set(p.languages)
   const langs = new Set(f.langs_required.filter((iso) => !spoken.has(iso)).map((iso) => LANG_IT[iso]))
-  const writtenIn = f.posting_lang
-  if (writtenIn && writtenIn !== 'en' && !spoken.has(writtenIn)) {
-    langs.add(POSTING_LANG_IT[writtenIn])
-    a.flags.push(`annuncio in ${POSTING_LANG_IT[writtenIn]}`)
-  } else if (writtenIn && writtenIn !== 'en') {
+  if (writtenIn && writtenIn !== 'en' && writtenIn !== (HOME_LANG[p.countries.home] ?? '')) {
     a.flags.push(`annuncio in ${POSTING_LANG_IT[writtenIn]} (lo parli)`)
   }
   if (langs.size) {
@@ -244,22 +357,24 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   }
   if (f.no_visa) {
     a.flags.push('nessuna sponsorship visto')
-    if (tier === 'B' || tier === 'C') add(-10, '-10 niente visto fuori UE')
+    if ((tier === 'B' || tier === 'C') && !p.places.length) add(-10, '-10 niente visto fuori UE')
   }
   if (f.unpaid) {
     a.flags.push('non retribuito')
     add(-30, '-30 non retribuito')
   }
-  const y = p.start_year
-  if (f.summer_years.includes(y)) {
-    a.flags.push(`estate ${y}`)
-  } else if (f.years.includes(y)) {
-    a.flags.push(`cita il ${y}`)
-    add(3, `+3 parla del ${y}`)
-  }
-  if (f.durations.length) {
-    a.flags.push('durata: ' + f.durations.map((m) => `${m} mesi`).join('/'))
-    if (f.durations.includes(p.duration_months)) add(3, `+3 durata ${p.duration_months} mesi`)
+  if (p.levels.includes('internship')) { // start year and length only matter for an internship
+    const y = p.start_year
+    if (f.summer_years.includes(y)) {
+      a.flags.push(`estate ${y}`)
+    } else if (f.years.includes(y)) {
+      a.flags.push(`cita il ${y}`)
+      add(3, `+3 parla del ${y}`)
+    }
+    if (f.durations.length) {
+      a.flags.push('durata: ' + f.durations.map((m) => `${m} mesi`).join('/'))
+      if (f.durations.includes(p.duration_months)) add(3, `+3 durata ${p.duration_months} mesi`)
+    }
   }
   if (f.posted_at) {
     const age = daysSince(f.posted_at, today)

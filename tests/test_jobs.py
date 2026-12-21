@@ -206,7 +206,7 @@ def test_language_and_enrolment_edge_cases():
     curr = assess(job("AI Intern", "This is a curricular internship."), TODAY)
     assert "richiede iscrizione all'università" in curr.flags
     german = assess(job("Praktikum KI", "Wir suchen dich für unser Team und die Entwicklung von KI mit Python. " * 6), TODAY)
-    assert "annuncio in tedesco" in german.flags and "lingua: tedesco" in german.flags
+    assert german.rejected == "annuncio in tedesco"  # a language the user does not speak: not shown
 
 
 def test_jobspy_skips_site_after_429(monkeypatch):
@@ -374,3 +374,82 @@ def test_search_config_follows_prefs():
     assert out["locations"] == [{"location": "Italy", "country_indeed": "italy"},
                                 {"location": "United Kingdom", "country_indeed": "uk"}]
     assert set(out["sectors"]) == {"per_run", "locations", "music"}
+
+
+# ---- any job, anywhere: a nurse near Ragusa or in Turin, Italian only (a friend's real test)
+def _nurse():
+    from jobhunt import prefs
+    return prefs.from_dict({
+        "custom_roles": [{"id": "r1", "label": "Infermiera", "words": ["infermiere", "infermiera", "infermieri"],
+                          "exclude": ["oss", "coordinatore"]}],
+        "roles": ["r1"], "levels": ["graduate", "experienced"], "experience_years": 1, "languages": ["it"],
+        "places": [{"name": "Ragusa", "words": ["modica", "vittoria", "comiso"], "radius_km": 30},
+                   {"name": "Torino", "words": ["turin"]}],
+        "remote_ok": False, "countries": {"first": [], "also": [], "home": "IT"},
+        "search": {"terms": ["infermiere", "infermiera"], "countries": []},
+    })
+
+
+IT_DESC = ("Cerchiamo un infermiere per il reparto di medicina della nostra struttura. Il candidato sarà "
+           "inserito con contratto a tempo indeterminato e lavorerà su turni, notti comprese. Sono richieste la "
+           "laurea in infermieristica e l'iscrizione all'albo OPI. Offriamo formazione e un ambiente con persone "
+           "che lavorano insieme da anni per la cura dei pazienti della provincia. ") * 2
+
+
+def test_any_job_in_the_users_places_and_language_only():
+    p = _nurse()
+    assert title_gate("Infermiere/a - Reparto Medicina", prefs=p)
+    assert not title_gate("OSS - Operatore socio sanitario", prefs=p)
+    assert not title_gate("Machine Learning Engineer", prefs=p)
+    near = assess(job("Infermiere/a - Reparto Medicina", IT_DESC, ["Modica, Sicilia"]), TODAY, p)
+    assert not near.rejected and near.keep and near.flags[0] == "Ragusa"
+    assert {"tempo indeterminato", "turni di notte"} <= set(near.flags)
+    assert assess(job("Infermiere", IT_DESC, ["Turin, Piedmont, Italy"]), TODAY, p).flags[0] == "Torino"
+    assert assess(job("Infermiere", IT_DESC, ["Milano, Lombardia"]), TODAY, p).rejected == "fuori zona"
+    english = "We are looking for a registered nurse to join our team and work with the patients of our ward. " * 4
+    assert assess(job("Infermiere", english, ["Ragusa"]), TODAY, p).rejected == "annuncio in inglese"
+    # found by the search around Ragusa, in a town the list does not know: still near
+    assert not assess(job("Infermiera", IT_DESC, ["Scicli"], near=["Ragusa"]), TODAY, p).rejected
+
+
+def test_countries_left_out_are_not_shown():
+    from jobhunt import prefs
+    only_italy = prefs.from_dict({"countries": {"first": [], "also": [], "home": "IT"}, "languages": ["it", "en"]})
+    assert assess(job("AI Engineer Intern", "Python", ["Austin, TX"]), TODAY, only_italy).rejected == "paese non cercato"
+    assert not assess(job("AI Engineer Intern", "Python", ["Milano, Italy"]), TODAY, only_italy).rejected
+
+
+def test_search_config_uses_places_then_chosen_countries():
+    from jobhunt import prefs
+    from jobhunt.jobs.sources.jobspy_source import build_queries, search_config
+    cfg = {"terms": ["ai intern"], "locations": [{"location": "Germany", "country_indeed": "germany"},
+                                                 {"location": "United Kingdom", "country_indeed": "uk"}]}
+    out = search_config(cfg, _nurse())
+    assert out["terms"] == ["infermiere", "infermiera"]
+    assert out["locations"][0] == {"location": "Ragusa, Italy", "country_indeed": "italy", "distance": 19,
+                                   "place": "Ragusa"}
+    q = build_queries(out)[0]
+    assert (q.term, q.place, q.distance) == ("infermiere", "Ragusa", 19)
+    # no places and every country removed: only the home country, not the default list
+    home_only = prefs.from_dict({"countries": {"first": [], "also": [], "home": "IT"}})
+    assert search_config(cfg, home_only)["locations"] == [{"location": "Italy", "country_indeed": "italy"}]
+    uk_only = prefs.from_dict({"countries": {"first": ["GB"], "also": [], "home": ""}})
+    assert search_config(cfg, uk_only)["locations"] == [cfg["locations"][1]]
+
+
+def test_near_survives_in_the_database(tmp_path):
+    conn = db.connect(tmp_path / "j.db")
+    j = job("Infermiera", IT_DESC, ["Scicli"], near=["Ragusa"])
+    db.upsert(conn, j, assess(j, TODAY, _nurse()))
+    j2 = job("Infermiera", IT_DESC, ["Scicli"])  # found again by a search with no place
+    db.upsert(conn, j2, assess(j2, TODAY, _nurse()))
+    r = conn.execute("SELECT * FROM jobs").fetchone()
+    assert db.row_to_job(r).near == ["Ragusa"]
+
+
+def test_contract_words_and_company_vat_number():
+    from jobhunt.jobs.score import extract_facts
+    own = extract_facts(job("Infermiere", "Collaborazione libero professionale (P.IVA). Turni h24."))
+    assert own.contracts == ["freelance"] and own.shifts
+    footer = extract_facts(job("Infermiere", "Contratto a tempo indeterminato, part-time. Acme srl - P.IVA 01234567890"))
+    assert footer.contracts == ["permanent"] and footer.hours == ["part_time"]

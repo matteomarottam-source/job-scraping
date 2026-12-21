@@ -19,8 +19,8 @@ from test_webexport import FRIEND, POSTINGS, job
 
 CASES = Path(__file__).parent / "fixtures" / "score_cases.json"
 TODAY = date(2026, 12, 18)
-SCORE_KEYS = ("roles", "levels", "countries", "languages", "sectors", "skills", "start_year",
-              "duration_months", "enrolled")
+SCORE_KEYS = ("roles", "custom_roles", "levels", "experience_years", "contracts", "hours", "nights_ok", "places",
+              "remote_ok", "countries", "languages", "sectors", "skills", "start_year", "duration_months", "enrolled")
 
 PREFS = {
     "default": prefs.Prefs(),
@@ -34,6 +34,19 @@ PREFS = {
     }),
     # No home country, Switzerland as tier B.
     "homeless": prefs.from_dict({"countries": {"first": ["ES"], "also": ["CH"], "home": ""}}),
+    # Not an engineer: a nurse near Ragusa or in Turin, Italian only, with experience, no night shifts.
+    "nurse": prefs.from_dict({
+        "custom_roles": [
+            {"id": "r1", "label": "Infermiera", "words": ["infermiere", "infermiera", "nurse"], "exclude": ["oss"]},
+            {"id": "r2", "label": "Coordinatrice infermieristica", "words": ["coordinatore infermieristico"]},
+        ],
+        "roles": ["r1", "r2"], "levels": ["graduate", "experienced"], "experience_years": 2,
+        "contracts": ["permanent"], "hours": ["full_time"], "nights_ok": False,
+        "places": [{"name": "Ragusa", "words": ["modica", "vittoria"], "radius_km": 30},
+                   {"name": "Torino", "words": ["turin"], "radius_km": 15}],
+        "remote_ok": True, "languages": ["it"], "countries": {"first": [], "also": [], "home": "IT"},
+        "sectors": {"love": ["health"], "like": []}, "skills": ["triage", "terapia"],
+    }),
 }
 
 
@@ -76,7 +89,34 @@ def _facts():
         {"skills": ["python", "llm", "rag", "sql", "pandas", "pytorch", "claude", "spark", "aws"]},
         {"unpaid": True, "phd": True, "years_exp": 5, "langs_required": ["ja"], "desc_empty": True,
          "enrolled_title": True, "enrolled_only": True, "posted_at": "2025-01-01"},
+        {"countries": ["US"]},
+        {"posting_lang": "it"},
+        {"contracts": ["permanent"], "hours": ["full_time"]},
+        {"shifts": True},
     ]
+    # Postings for someone who is not an engineer: their own roles, towns, contracts and shifts.
+    nurse = replace(base, title="Infermiere di reparto", track="other", tracks=[], level="unknown",
+                    countries=["IT"], locations=["Modica, Sicilia, Italia"], posting_lang="it", skills=["triage"],
+                    durations=[], years=[])
+    changes_nurse = [
+        {},
+        {"locations": ["Ragusa"]},
+        {"locations": ["Turin, Piedmont, Italy"], "contracts": ["fixed_term"], "hours": ["part_time"]},
+        {"locations": ["Milano, Lombardia"]},
+        {"locations": ["Milano, Lombardia"], "remote": True},
+        {"locations": ["Comiso"], "near": ["Ragusa"]},
+        {"locations": ["Comiso"], "near": ["Ragusa"], "countries": ["MT"]},
+        {"contracts": ["permanent"], "nights": True, "shifts": True},
+        {"shifts": True, "contracts": ["freelance", "permanent"]},
+        {"title": "Coordinatore infermieristico", "senior": False},
+        {"title": "Infermiere senior", "senior": True},
+        {"title": "Registered Nurse", "posting_lang": "en"},
+        {"title": "OSS - operatore socio sanitario"},
+        {"title": "Infermiere neolaureato", "level": "graduate", "years_exp": 3},
+        {"title": "Tirocinio infermiere", "level": "internship"},
+        {"years_exp": 4, "sector": "health"},
+    ]
+    out += [asdict(replace(nurse, **c)) for c in changes_nurse]
     out += [asdict(replace(base, **c)) for c in changes]
     return out
 
@@ -119,16 +159,20 @@ def test_cases_reach_every_outcome():
     """The file must keep covering each rejection and each kind of reason, or it proves little."""
     data = build_cases()
     rejected = {c["expected"]["rejected"] for c in data["cases"]}
-    assert rejected == {"", "ruolo senior", "fuori target", "livello non cercato"}
+    assert rejected == {"", "ruolo senior", "fuori target", "livello non cercato", "fuori zona", "paese non cercato",
+                        "annuncio in tedesco", "annuncio in spagnolo", "annuncio in italiano", "annuncio in inglese"}
     reasons = " | ".join(r for c in data["cases"] for r in c["expected"]["reasons"])
-    for bit in ("+18 junior", "+30 tirocinio", "+28 graduate", "-15 working", "zona A", "zona B", "zona C",
+    for bit in ("+18 junior", "+30 tirocinio", "+28 graduate", "-15 working", "zona A", "zona B",
                 "zona IT", "zona ?", "competenze tue", "+10 settore che ami (sport)", "settore che ti piace", "+5 AI lab",
                 "-5 solo per studenti", "-20 richiede PhD", "-20 chiede", "-5 chiede 2", "-10 lingua",
                 "+3 lingua", "-10 niente visto", "-30 non retribuito", "+3 parla del", "+3 durata",
-                "-5 annuncio vecchio", "-10 niente descrizione"):
+                "-5 annuncio vecchio", "-10 niente descrizione", "+28 livello adatto", "+15 ruolo senior",
+                "+20 zona Ragusa", "+20 zona Torino", "+10 da remoto", "ruolo Infermiera", "ruolo Coordinatrice",
+                "+5 contratto", "-15 contratto", "-10 orario", "-15 turni di notte", "-5 chiede 4"):
         assert bit in reasons, bit
     flags = " | ".join(f for c in data["cases"] for f in c["expected"]["flags"])
-    for bit in ("Italia", "serve visto?", "remoto", "estate 2027", "(lo parli)", "pubblicata"):
+    for bit in ("Italia", "serve visto?", "remoto", "estate 2027", "(lo parli)", "pubblicata", "turni di notte",
+                "lavoro su turni", "tempo indeterminato", "part-time", "Ragusa"):
         assert bit in flags, bit
     assert "DE" in {f for c in data["cases"] for f in c["expected"]["flags"]}  # home country other than Italy
     scores = {c["expected"]["score"] for c in data["cases"] if not c["expected"]["rejected"]}

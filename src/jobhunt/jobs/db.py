@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     url TEXT,
     apply_url TEXT,
     locations TEXT,          -- JSON list
+    near TEXT,               -- JSON list: the user's places whose search found it
     countries TEXT,          -- JSON list of ISO-2
     tier TEXT,
     remote INTEGER,
@@ -90,6 +91,8 @@ def connect(path: Path) -> sqlite3.Connection:
     cols = {r["name"] for r in conn.execute("PRAGMA table_info(jobs)")}
     if "sector" not in cols:  # databases created before sectors existed
         conn.execute("ALTER TABLE jobs ADD COLUMN sector TEXT")
+    if "near" not in cols:  # databases created before places existed
+        conn.execute("ALTER TABLE jobs ADD COLUMN near TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS jobs_sector ON jobs(sector)")
     return conn
 
@@ -98,7 +101,9 @@ def upsert(conn: sqlite3.Connection, job: Job, a: Assessment, seen_at: str | Non
     """Insert or refresh a posting. Returns 'new', 'updated' or 'duplicate'."""
     seen_at = seen_at or now_iso()
     key = dup_key(job, a.countries)
-    row = conn.execute("SELECT id FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
+    row = conn.execute("SELECT id, near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
+    # a posting found near a place once stays near it, whatever search finds it next
+    near = list(dict.fromkeys([*json.loads(row["near"] or "[]"), *job.near])) if row else list(job.near)
     if row is None and job.source.startswith("jobspy"):
         # the same posting from a company's own ATS (or another board) wins
         if conn.execute("SELECT 1 FROM jobs WHERE dup_key=? AND source!=?", (key, job.source)).fetchone():
@@ -106,6 +111,7 @@ def upsert(conn: sqlite3.Connection, job: Job, a: Assessment, seen_at: str | Non
     values = dict(
         company=job.company, company_category=job.company_category, sector=a.sector, title=job.title, url=job.url,
         apply_url=job.apply_url, locations=json.dumps(job.locations, ensure_ascii=False),
+        near=json.dumps(near, ensure_ascii=False),
         countries=json.dumps(a.countries), tier=a.tier,
         remote=None if job.remote is None else int(job.remote), description=job.description,
         department=job.department, employment_type=job.employment_type, level_hint=job.level_hint,
@@ -156,7 +162,7 @@ def row_to_job(r: sqlite3.Row) -> Job:
         remote=None if r["remote"] is None else bool(r["remote"]), description=r["description"] or "",
         department=r["department"] or "", employment_type=r["employment_type"] or "",
         level_hint=r["level_hint"] or "", posted_at=r["posted_at"] or "", apply_url=r["apply_url"] or "",
-        company_category=r["company_category"] or "",
+        company_category=r["company_category"] or "", near=json.loads(r["near"] or "[]") if "near" in r.keys() else [],
     )
 
 

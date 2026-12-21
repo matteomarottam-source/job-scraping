@@ -1,15 +1,25 @@
-import { CalendarClock, Loader2, RefreshCw } from 'lucide-react'
+import { CalendarClock, Loader2, RefreshCw, Settings2 } from 'lucide-react'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useCollect, useOverview, useTasks } from '@/lib/api'
+import { useCollect, useOverview, useSettings, useTasks } from '@/lib/api'
 import { ago } from '@/lib/format'
 
 export function CollectButton({ variant = 'outline' }: { variant?: 'outline' | 'default' }) {
   const { data: overview } = useOverview()
   const { data: tasks } = useTasks()
+  const { data: settings } = useSettings()
   const collect = useCollect()
   const running = tasks?.some((t) => t.kind === 'collect' && t.status === 'running')
   const last = overview?.lastRun?.finished ?? overview?.lastRun?.started
+  // until the user has saved what they look for, the search would use someone else's choices
+  if (settings && !settings.savedByUser) {
+    return (
+      <Button asChild variant={variant} size="lg">
+        <Link to="/impostazioni"><Settings2 data-icon="inline-start" /> Prima scegli cosa cerchi</Link>
+      </Button>
+    )
+  }
   return (
     <Tooltip>
       <TooltipTrigger asChild>

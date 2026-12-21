@@ -219,7 +219,8 @@ describe('sections', () => {
 
 const DUMP: PrefsDump = {
   prefs: {
-    agent: 'claude', roles: ['ai_eng'], levels: ['internship'], countries: { first: ['DE'], also: [], home: 'IT' },
+    agent: 'claude', roles: ['ai_eng'], custom_roles: [], levels: ['internship'], experience_years: 0, contracts: [],
+    hours: [], nights_ok: true, places: [], remote_ok: true, countries: { first: ['DE'], also: [], home: 'IT' },
     languages: ['en', 'it'], sectors: { love: ['music'], like: [] }, skills: ['python'], start_year: 2027,
     duration_months: 6, enrolled: false, search: { terms: [], countries: [] },
   },
@@ -239,6 +240,11 @@ describe('settings and profile', () => {
     expect(s.agents.map((a: { id: string; installed: boolean }) => [a.id, a.installed]))
       .toEqual([['claude', false], ['codex', true], ['gemini', false]])
 
+    // nothing is collected with preferences the user has not checked (they are someone else's defaults)
+    const early = await app.request('http://localhost/api/collect', { method: 'POST', headers: H })
+    expect(early.status).toBe(409)
+    expect((await early.json()).error).toMatch(/Impostazioni/)
+
     const bad = await app.request('http://localhost/api/settings', { method: 'PUT', headers: H, body: JSON.stringify({ prefs: { agent: 'gpt' } }) })
     expect(bad.status).toBe(400)
     const put = await app.request('http://localhost/api/settings', {
@@ -248,6 +254,7 @@ describe('settings and profile', () => {
     const saved = JSON.parse(fs.readFileSync(path.join(root, 'settings.json'), 'utf8'))
     expect(saved).toMatchObject({ agent: 'codex', saved_by_user: true })
     expect(started).toEqual(['rescore'])
+    expect((await app.request('http://localhost/api/collect', { method: 'POST', headers: H })).status).toBe(200)
 
     // the overview names the chosen agent; "passioni" now means the sectors the user loves
     const ov = await (await app.request('http://localhost/api/overview')).json()

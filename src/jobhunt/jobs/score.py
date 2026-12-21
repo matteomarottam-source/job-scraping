@@ -8,10 +8,11 @@ What counts as a good match (roles, countries, languages, sectors, dates) comes 
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from ..prefs import DEFAULT_SKILLS, RANK_POINTS, Prefs
+from ..prefs import CONTRACTS, DEFAULT_SKILLS, HOURS, RANK_POINTS, TRACKS, Prefs
 from ..prefs import load as load_prefs
 from .location import best_tier, detect_countries, is_remote_text
 from .models import Job
@@ -93,6 +94,24 @@ NO_VISA = re.compile(
     r"((no|not|unable to|cannot|can['’]t|do not|don['’]t)\s+(offer|provide|sponsor)\w*\s+(\w+\s+){0,2}(visa|sponsorship)|"
     r"must (already )?have (the |full )?(right|authori[sz]ation|eligibility) to work|without (the need for )?(visa )?sponsorship)", I)
 UNPAID = re.compile(r"\bunpaid\b|\bnon[- ]paid\b|\bnot paid\b", I)
+CONTRACT_RX = {
+    "permanent": re.compile(r"tempo indeterminato|contratto indeterminato|\bpermanent (contract|position|role|job)\b|"
+                            r"\bunbefristet\w*|\bcdi\b|contrato indefinido|contrato sem termo", I),
+    "fixed_term": re.compile(r"tempo determinato|contratto determinato|\bfixed[- ]term\b|temporary (contract|position)|"
+                             r"\bbefristet\w*|\bcdd\b|contrato temporal|sostituzione maternit", I),
+    # "P.IVA 01234567890" at the foot of a company page is the employer's number, not a contract
+    "freelance": re.compile(r"(partita iva|\bp\.? ?iva\b)(?!\W{0,3}\d)|libero professionista|libera professione|"
+                            r"libero[- ]professional\w*|\bfreelance\w*|self[- ]employed|\bfreiberuf\w*|aut[oó]nomo", I),
+    "apprenticeship": re.compile(r"apprendistato|\bapprenticeship\b|\bausbildung\b|\balternance\b", I),
+}
+HOURS_RX = {
+    "full_time": re.compile(r"\bfull[- ]?time\b|tempo pieno|\bvollzeit\b|temps plein|jornada completa", I),
+    "part_time": re.compile(r"\bpart[- ]?time\b|tempo parziale|\bteilzeit\b|temps partiel|media jornada", I),
+}
+NIGHTS = re.compile(r"turni? (notturn\w*|di notte)|\bnott(i|urno)\b|\bnight shifts?\b|\bnachtdienst\w*|"
+                    r"\bnight work\b|travail de nuit", I)
+SHIFTS = re.compile(r"\bturni\b|\bturnazione\b|\bh24\b|\bshift work\b|\brotating shifts?\b|\bschichtdienst\w*", I)
+
 DURATION = re.compile(r"\b(\d{1,2})\s*(?:-|–|to)?\s*\d{0,2}\s*(months?|monate[n]?|mois|meses|mesi)\b", I)
 
 _STOPWORDS = {
@@ -103,6 +122,7 @@ _STOPWORDS = {
     "sv": "och att för är som med vi på till har av",
     "es": "y los las con el una por del nuestro nuestra",
     "pt": "os com uma não você nosso nossa da do das dos",
+    "it": "il di che per con della delle degli nel nella sono una gli alla dei ai essere nostro nostra",
 }
 _STOPSETS = {lang: set(words.split()) for lang, words in _STOPWORDS.items()}
 _LANG_IT = {"german": "tedesco", "deutsch": "tedesco", "french": "francese", "français": "francese",
@@ -117,7 +137,29 @@ _LANG_ISO = {"german": "de", "deutsch": "de", "french": "fr", "français": "fr",
              "greek": "el", "hungarian": "hu", "romanian": "ro", "spanish": "es", "portuguese": "pt",
              "italian": "it"}
 _LANG_NAMES = {"de": "tedesco", "fr": "francese", "nl": "olandese", "sv": "svedese",
-               "es": "spagnolo", "pt": "portoghese"}
+               "es": "spagnolo", "pt": "portoghese", "it": "italiano", "en": "inglese"}
+# The language people speak at home in a country: postings in it need no flag for them.
+HOME_LANG = {"IT": "it", "DE": "de", "AT": "de", "FR": "fr", "ES": "es", "PT": "pt", "NL": "nl", "SE": "sv",
+             "GB": "en", "IE": "en", "US": "en"}
+
+
+def norm_text(text: str) -> str:
+    """Lower case, no accents, single spaces: "Infermiere/a – Modica (RG)" -> "infermiere/a - modica (rg)"."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"\s+", " ", text)
+
+
+def has_word(text: str, word: str) -> bool:
+    """Is `word` (or a phrase) in the normalised text, as whole words?"""
+    w = norm_text(word).strip()
+    return bool(w) and re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text) is not None
+
+
+def custom_matches(title: str, prefs: Prefs) -> list[str]:
+    """Ids of the user's own roles whose words are in the title (and none of their exclusions)."""
+    t = norm_text(title)
+    return [r.id for r in prefs.custom_roles
+            if any(has_word(t, w) for w in r.words) and not any(has_word(t, w) for w in r.exclude)]
 
 
 def posting_language(text: str) -> str:
@@ -185,7 +227,8 @@ def tracks_of(title: str, description: str = "") -> list[str]:
 def best_track(title: str, description: str = "", prefs: Prefs | None = None) -> tuple[str, int | None]:
     """The candidate track the user ranks highest, with its rank (None: not one the user wants)."""
     p = prefs or load_prefs()
-    ranked = [(p.rank(t), t) for t in tracks_of(title, description) if p.rank(t) is not None]
+    candidates = tracks_of(title, description) + custom_matches(title, p)
+    ranked = [(p.rank(t), t) for t in candidates if p.rank(t) is not None]
     if not ranked:
         return track_of(title, description), None
     rank, track = min(ranked)
@@ -194,11 +237,13 @@ def best_track(title: str, description: str = "", prefs: Prefs | None = None) ->
 
 def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None) -> bool:
     """Cheap check on the title alone: could this be one of ours?"""
+    p = prefs or load_prefs()
     level = level_of(title, level_hint)
-    if SENIOR.search(title) and level == "unknown":
+    experienced = "experienced" in p.levels
+    if SENIOR.search(title) and level == "unknown" and not experienced:
         return False
-    _, rank = best_track(title, prefs=prefs)
-    return rank is not None and (rank < 2 or level != "unknown")
+    _, rank = best_track(title, prefs=p)
+    return rank is not None and (rank < 2 or level != "unknown" or experienced)
 
 
 # ---- facts and score ----------------------------------------------------------
@@ -235,6 +280,9 @@ _LANG_IT_BY_ISO = {_LANG_ISO[name]: it for name, it in _LANG_IT.items()}
 @dataclass
 class Facts:
     """What a posting says, independent of who reads it. Every field is plain JSON."""
+    title: str                 # for the user's own roles, matched when scoring
+    locations: list[str]       # as the source wrote them, for the user's own places
+    near: list[str]            # places whose search found the posting
     level: str                 # internship | graduate | unknown, from title and source hint
     senior: bool               # senior words in the title
     track: str                 # main track of the title (other if none)
@@ -260,14 +308,22 @@ class Facts:
     desc_empty: bool
     skills: list[str]          # terms of SKILL_VOCAB (and of extra_skills) found in the description
     posted_at: str             # YYYY-MM-DD or ""
+    contracts: list[str]       # prefs.CONTRACTS keys the posting mentions
+    hours: list[str]           # full_time / part_time mentioned
+    nights: bool               # night shifts
+    shifts: bool               # shift work
 
 
 def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> Facts:
     title, desc = job.title, job.description or ""
     low = desc.lower()
     text = f"{title}\n{desc}"
+    terms = f"{text}\n{job.employment_type.replace('fulltime', 'full-time').replace('parttime', 'part-time')}"
     years = [int(m.group(1)) for m in YEARS_DESC.finditer(desc) if int(m.group(1)) < 20]
     return Facts(
+        title=title,
+        locations=list(job.locations),
+        near=list(job.near),
         level=level_of(title, job.level_hint),
         senior=bool(SENIOR.search(title)),
         track=track_of(title, desc),
@@ -295,35 +351,75 @@ def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> F
         desc_empty=not desc.strip(),
         skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) if t in low],
         posted_at=job.posted_at or "",
+        contracts=[k for k, rx in CONTRACT_RX.items() if rx.search(terms)],
+        hours=[k for k, rx in HOURS_RX.items() if rx.search(terms)],
+        nights=bool(NIGHTS.search(text)),
+        shifts=bool(SHIFTS.search(text)),
     )
 
 
+def _place_of(f: Facts, p: Prefs) -> str | None:
+    """The user's place the posting is in: its location names the place or one of its towns, or a search
+    around that place found it (and it does not say it is in another country). None: none of them."""
+    where = norm_text(" | ".join(f.locations))
+    for pl in p.places:
+        if any(has_word(where, w) for w in [pl.name, *pl.words]):
+            return pl.name
+    for pl in p.places:
+        if pl.name in f.near and (not f.countries or pl.country in f.countries):
+            return pl.name
+    return None
+
+
 def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
-    """One user's score for a posting, from its facts. Same rules, same points as always."""
+    """One user's score for a posting, from its facts."""
     p = prefs or load_prefs()
     tier = best_tier(f.countries, ["europe"] if f.europe else None, p)
-    ranked = [(p.rank(t), t) for t in f.tracks if p.rank(t) is not None]
+    candidates = f.tracks + custom_matches(f.title, p)
+    ranked = [(p.rank(t), t) for t in candidates if p.rank(t) is not None]
     if ranked:
         rank, track = min(ranked)  # the candidate track the user ranks highest
     else:
         track, rank = f.track, None  # not one the user wants
     level = f.level
+    experienced = "experienced" in p.levels
     a = Assessment(0, False, level, track, tier, list(f.countries), sector=f.sector)
     score = 0
 
-    if f.senior and level == "unknown":
+    if f.senior and level == "unknown" and not experienced:
         a.rejected = "ruolo senior"
         return a
-    if rank is None or (rank >= 2 and level == "unknown"):
+    if rank is None or (rank >= 2 and level == "unknown" and not experienced):
         a.rejected = "fuori target"
         return a
     if level != "unknown" and level not in p.levels:
         a.rejected = "livello non cercato"
         return a
 
+    # Where and in which language are limits, not points: an offer in a place or a language the user
+    # did not choose is not shown at all.
+    place = _place_of(f, p) if p.places else None
+    if p.places:
+        if place is None and not (f.remote and p.remote_ok):
+            a.rejected = "fuori zona"
+            return a
+    elif tier == "C":
+        a.rejected = "paese non cercato"
+        return a
+    spoken = set(p.languages)
+    written_in = f.posting_lang
+    if written_in and written_in not in spoken:
+        a.rejected = f"annuncio in {_LANG_NAMES.get(written_in, written_in)}"
+        return a
+
     if level == "unknown" and f.grad_signal:
         level = a.level = "graduate"
         score += 18; a.reasons.append("+18 junior/neolaureati (dalla descrizione)")
+    elif level == "unknown" and experienced:
+        if f.senior:
+            score += 15; a.flags.append("ruolo senior"); a.reasons.append("+15 ruolo senior")
+        else:
+            score += 28; a.reasons.append("+28 livello adatto a chi ha esperienza")
     elif level == "internship":
         score += 30; a.reasons.append("+30 tirocinio")
     elif level == "graduate":
@@ -335,15 +431,21 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
 
     points = RANK_POINTS[min(rank, len(RANK_POINTS) - 1)]
     score += points
-    a.reasons.append(f"+{points} ruolo {track}")
+    a.reasons.append(f"+{points} ruolo {track if track in TRACKS else p.role_label(track)}")
 
-    tier_points = {"A": 20, "B": 8, "C": 0, "IT": 0, "?": 6}[tier]
-    score += tier_points
-    a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(f.countries)})" if f.countries else ""))
-    if tier == "IT":
-        a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
-    if tier in ("B", "C"):
-        a.flags.append("serve visto?")
+    if p.places:
+        if place is not None:
+            score += 20; a.reasons.append(f"+20 zona {place}"); a.flags.append(place)
+        else:
+            score += 10; a.reasons.append("+10 da remoto")
+    else:
+        tier_points = {"A": 20, "B": 8, "C": 0, "IT": 0, "?": 6}[tier]
+        score += tier_points
+        a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(f.countries)})" if f.countries else ""))
+        if tier == "IT":
+            a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
+        if tier == "B":
+            a.flags.append("serve visto?")
 
     if f.remote:
         a.flags.append("remoto")
@@ -362,6 +464,23 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     elif f.ai_lab and {"ai_eng", "ai_product"} & set(p.roles[:2]):
         score += 5; a.reasons.append("+5 AI lab")
 
+    # ---- contract, hours, shifts: what the posting says against what the user wants
+    for key in f.contracts:
+        a.flags.append(CONTRACTS[key].lower())
+    if p.contracts and f.contracts:
+        if set(f.contracts) & set(p.contracts):
+            score += 5; a.reasons.append("+5 contratto che cerchi")
+        else:
+            score -= 15; a.reasons.append("-15 contratto diverso da quello che cerchi")
+    if p.hours and f.hours and not set(f.hours) & set(p.hours):
+        score -= 10; a.flags.append(HOURS[f.hours[0]].lower()); a.reasons.append("-10 orario diverso da quello che cerchi")
+    if f.nights:
+        a.flags.append("turni di notte")
+        if not p.nights_ok:
+            score -= 15; a.reasons.append("-15 turni di notte")
+    elif f.shifts:
+        a.flags.append("lavoro su turni")
+
     # ---- penalties and flags from the description
     if not p.enrolled and f.enrolled_only:
         score -= 5
@@ -371,17 +490,13 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
         score -= 20; a.flags.append("PhD"); a.reasons.append("-20 richiede PhD")
     if f.years_exp is not None:
         need = f.years_exp
-        if need >= 3:
+        gap = need - max(0, p.experience_years)  # years asked beyond the ones the user has
+        if gap >= 3:
             score -= 20; a.flags.append(f"{need}+ anni esperienza"); a.reasons.append(f"-20 chiede {need}+ anni")
-        elif need == 2:
-            score -= 5; a.flags.append("2 anni esperienza"); a.reasons.append("-5 chiede 2 anni")
-    spoken = set(p.languages)
+        elif gap == 2:
+            score -= 5; a.flags.append(f"{need} anni esperienza"); a.reasons.append(f"-5 chiede {need} anni")
     langs = {_LANG_IT_BY_ISO[iso] for iso in f.langs_required if iso not in spoken}
-    written_in = f.posting_lang
-    if written_in and written_in != "en" and written_in not in spoken:
-        langs.add(_LANG_NAMES[written_in])
-        a.flags.append(f"annuncio in {_LANG_NAMES[written_in]}")
-    elif written_in and written_in != "en":
+    if written_in and written_in not in ("en", HOME_LANG.get(p.countries.home, "")):
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]} (lo parli)")
     if langs:
         score -= 10; a.flags.append("lingua: " + ", ".join(sorted(langs))); a.reasons.append("-10 lingua che non parli")
@@ -391,19 +506,20 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
         a.reasons.append("+3 lingua che parli")
     if f.no_visa:
         a.flags.append("nessuna sponsorship visto")
-        if tier in ("B", "C"):
+        if tier in ("B", "C") and not p.places:
             score -= 10; a.reasons.append("-10 niente visto fuori UE")
     if f.unpaid:
         score -= 30; a.flags.append("non retribuito"); a.reasons.append("-30 non retribuito")
-    y = p.start_year
-    if y in f.summer_years:
-        a.flags.append(f"estate {y}")
-    elif y in f.years:
-        score += 3; a.flags.append(f"cita il {y}"); a.reasons.append(f"+3 parla del {y}")
-    if f.durations:
-        a.flags.append("durata: " + "/".join(f"{m} mesi" for m in f.durations))
-        if p.duration_months in f.durations:
-            score += 3; a.reasons.append(f"+3 durata {p.duration_months} mesi")
+    if "internship" in p.levels:  # start year and length only matter for an internship
+        y = p.start_year
+        if y in f.summer_years:
+            a.flags.append(f"estate {y}")
+        elif y in f.years:
+            score += 3; a.flags.append(f"cita il {y}"); a.reasons.append(f"+3 parla del {y}")
+        if f.durations:
+            a.flags.append("durata: " + "/".join(f"{m} mesi" for m in f.durations))
+            if p.duration_months in f.durations:
+                score += 3; a.reasons.append(f"+3 durata {p.duration_months} mesi")
     if f.posted_at:
         try:
             age = ((today or TODAY()) - date.fromisoformat(f.posted_at[:10])).days

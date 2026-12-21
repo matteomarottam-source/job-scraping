@@ -428,6 +428,10 @@ export function createApp(opts: AppOptions) {
 
   app.post('/api/collect', (c) => {
     if (runner.running('collect')) throw new HTTPException(409, { message: 'Una raccolta è già in corso' })
+    // the defaults are someone else's search: nothing is collected until the user has checked theirs
+    if (!home.readSettings().saved_by_user) {
+      throw new HTTPException(409, { message: 'Prima scegli cosa cerchi in Impostazioni e salva' })
+    }
     return c.json(publicTask(runner.startCollect()))
   })
 
