@@ -405,11 +405,7 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
     nights_ok: typeof d.nights_ok === 'boolean' ? d.nights_ok : (defaults.nights_ok ?? true),
     places: placesOf(d.places),
     remote_ok: typeof d.remote_ok === 'boolean' ? d.remote_ok : (defaults.remote_ok ?? true),
-    countries: {
-      first: strs(c.first, defaults.countries.first, undefined, true),
-      also: strs(c.also, defaults.countries.also, undefined, true),
-      home: typeof c.home === 'string' ? c.home.trim().toUpperCase() : defaults.countries.home,
-    },
+    countries: countriesOf(c, defaults.countries),
     languages: languages.length ? languages : defaults.languages,
     cv_language: (['auto', 'it', 'en'] as const).find((x) => x === d.cv_language) ?? defaults.cv_language ?? 'auto',
     sectors: { love: strs(s.love, defaults.sectors.love), like: strs(s.like, defaults.sectors.like) },
@@ -439,6 +435,18 @@ function customRolesOf(v: unknown, tracks: Record<string, string>): CustomRole[]
 }
 
 /** Same rules as prefs._places(). */
+/** Where to look, the favourites among them, home. Older settings had a second list ("also", fine with
+ * a visa): it joins the first, as prefs.from_dict does. */
+function countriesOf(c: Record<string, unknown>, defaults: Prefs['countries']): Prefs['countries'] {
+  const first = [...strs(c.first, defaults.first, undefined, true)]
+  for (const x of strs(c.also, [], undefined, true)) if (!first.includes(x)) first.push(x)
+  return {
+    first,
+    favorites: strs(c.favorites, [], undefined, true).filter((x) => first.includes(x)),
+    home: typeof c.home === 'string' ? c.home.trim().toUpperCase() : defaults.home,
+  }
+}
+
 function placesOf(v: unknown): Place[] {
   const out: Place[] = []
   for (const raw of Array.isArray(v) ? v : []) {
@@ -454,15 +462,19 @@ function placesOf(v: unknown): Place[] {
 // The file comes from the user's disk: it may be old, edited by hand or not ours at all. Every
 // field is checked; one bad field rejects the whole file, and the archive is left as it was.
 
-const FACT_TYPES: Record<keyof Facts, 'bool' | 'str' | 'strs' | 'nums' | 'num?'> = {
+const FACT_TYPES: Record<keyof Facts, 'bool' | 'str' | 'strs' | 'nums' | 'num' | 'num?'> = {
   level: 'str', senior: 'bool', track: 'str', tracks: 'strs', countries: 'strs', europe: 'bool', remote: 'bool',
   sector: 'str', ai_lab: 'bool', grad_signal: 'bool', enrolled_title: 'bool', enrolled_only: 'bool', phd: 'bool',
   years_exp: 'num?', langs_required: 'strs', langs_strict: 'strs', posting_lang: 'str', own_langs: 'strs', no_visa: 'bool', unpaid: 'bool',
+  visa_offered: 'bool', no_grads: 'bool', senior_desc: 'bool', title_tech: 'strs', grad_from: 'num',
   years: 'nums', summer_years: 'nums', durations: 'nums', desc_empty: 'bool', skills: 'strs', posted_at: 'str',
   title: 'str', locations: 'strs', near: 'strs', contracts: 'strs', hours: 'strs', nights: 'bool', shifts: 'bool',
 }
 // Facts added later: files written before them still load, with these values.
-const NEW_FACTS: Partial<Facts> = { title: '', locations: [], near: [], contracts: [], hours: [], nights: false, shifts: false, langs_strict: [] }
+const NEW_FACTS: Partial<Facts> = {
+  title: '', locations: [], near: [], contracts: [], hours: [], nights: false, shifts: false, langs_strict: [],
+  visa_offered: false, no_grads: false, senior_desc: false, title_tech: [], grad_from: 0,
+}
 const isStr = (v: unknown, max = 2000): v is string => typeof v === 'string' && v.length <= max
 const isStrs = (v: unknown) => Array.isArray(v) && v.length <= 500 && v.every((x) => isStr(x, 200))
 const isNums = (v: unknown) => Array.isArray(v) && v.length <= 100 && v.every((x) => Number.isInteger(x))
@@ -477,6 +489,7 @@ function isFacts(v: unknown): v is Facts {
       case 'str': return isStr(x, 200)
       case 'strs': return isStrs(x)
       case 'nums': return isNums(x)
+      case 'num': return Number.isInteger(x)
       case 'num?': return x === null || Number.isInteger(x)
     }
   })

@@ -1,10 +1,10 @@
 """Location strings -> ISO countries -> priority tier.
 
-Tiers come from the user's preferences (prefs.Countries); by default:
-  A  = EU + Switzerland + Norway/Iceland (priority, no visa)
-  B  = United Kingdom (visa needed)
-  C  = rest of the world (visa needed)
-  IT = the user's own country, Italy (the goal is to go abroad)
+Tiers come from the countries the user chose (prefs.Countries) and from where they need a visa:
+  A  = a chosen country where they work without a visa (EU/EEA/Switzerland for an EU citizen)
+  IT = their own country
+  B  = a chosen country that needs a visa (USA, Japan... for an EU citizen)
+  C  = a country they did not choose (not shown)
   ?  = could not tell
 """
 
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from ..prefs import Prefs
+from ..prefs import Prefs, visa_free
 from ..prefs import load as load_prefs
 
 COUNTRIES: dict[str, tuple[str, ...]] = {
@@ -31,6 +31,10 @@ COUNTRIES: dict[str, tuple[str, ...]] = {
     "AU": ("australia",), "CN": ("china",), "KR": ("south korea", "korea"), "BR": ("brazil", "brasil"),
     "MX": ("mexico",), "AR": ("argentina",), "TR": ("turkey", "türkiye"), "UA": ("ukraine",), "RS": ("serbia",),
     "HK": ("hong kong",), "TW": ("taiwan",), "ZA": ("south africa",), "SA": ("saudi arabia",), "QA": ("qatar",),
+    "PH": ("philippines",), "MA": ("morocco", "maroc"), "CR": ("costa rica",), "CO": ("colombia",),
+    "CL": ("chile",), "PE": ("peru",), "EG": ("egypt",), "NG": ("nigeria",), "KE": ("kenya",),
+    "MY": ("malaysia",), "ID": ("indonesia",), "TH": ("thailand",), "VN": ("vietnam", "viet nam"),
+    "NZ": ("new zealand",), "PK": ("pakistan",),
 }
 
 CITIES: dict[str, str] = {
@@ -62,12 +66,16 @@ CITIES: dict[str, str] = {
     "singapore": "SG", "tokyo": "JP", "bangalore": "IN", "bengaluru": "IN", "hyderabad": "IN",
     "tel aviv": "IL", "dubai": "AE", "abu dhabi": "AE", "sydney": "AU", "melbourne": "AU",
     "são paulo": "BR", "sao paulo": "BR", "shanghai": "CN", "beijing": "CN", "seoul": "KR",
+    "manila": "PH", "casablanca": "MA", "taipei": "TW", "istanbul": "TR", "kyiv": "UA", "belgrade": "RS",
+    "mexico city": "MX", "buenos aires": "AR", "bogotá": "CO", "bogota": "CO", "kuala lumpur": "MY",
+    "jakarta": "ID", "bangkok": "TH", "hanoi": "VN", "ho chi minh": "VN", "cairo": "EG", "lagos": "NG",
+    "nairobi": "KE", "auckland": "NZ", "cape town": "ZA", "johannesburg": "ZA",
 }
 
 US_STATES = set("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH "
                 "NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
 
-_TIER_ORDER = {"A": 0, "B": 1, "C": 2, "IT": 3, "?": 4}
+_TIER_ORDER = {"A": 0, "IT": 1, "B": 2, "C": 3, "?": 4}
 
 _NAME_TO_ISO = {name: iso for iso, names in COUNTRIES.items() for name in names}
 _NAME_RE = re.compile(r"(?<![\w.])(" + "|".join(
@@ -101,15 +109,15 @@ def detect_countries(locations: list[str], hints: list[str] | None = None) -> li
 
 
 def tier_of(iso: str, prefs: Prefs | None = None) -> str:
-    """A = where the user wants to go, IT = their own country, B = fine with a visa, C = the rest."""
+    """A = chosen, no visa needed; IT = the user's own country; B = chosen, needs a visa; C = not chosen."""
     c = (prefs or load_prefs()).countries
-    if iso and iso in c.first:
-        return "A"
-    if iso and iso == c.home:
+    if not iso:
+        return "?"
+    if iso == c.home:
         return "IT"
-    if iso and iso in c.also:
-        return "B"
-    return "C" if iso else "?"
+    if iso not in c.first:
+        return "C"
+    return "A" if visa_free(iso, c.home) else "B"
 
 
 def best_tier(countries: list[str], locations: list[str] | None = None, prefs: Prefs | None = None) -> str:

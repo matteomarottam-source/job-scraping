@@ -121,7 +121,7 @@ export interface Prefs {
   nights_ok: boolean
   places: Place[]          // set = only offers in these places (or remote, if remote_ok)
   remote_ok: boolean
-  countries: { first: string[]; also: string[]; home: string }
+  countries: { first: string[]; favorites: string[]; home: string }  // where to look, a few favourites, home
   languages: string[]
   cv_language: CvLanguage  // auto: Italian for a posting in Italian, else English
   sectors: { love: string[]; like: string[] }

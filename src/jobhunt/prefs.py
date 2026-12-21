@@ -78,9 +78,19 @@ class Place:
 
 @dataclass
 class Countries:
-    first: list[str] = field(default_factory=lambda: list(EU_EEA_CH))   # tier A: where you want to go
-    also: list[str] = field(default_factory=lambda: ["GB"])             # tier B: fine, with a visa
-    home: str = "IT"                                                    # your country (counts less unless in first)
+    first: list[str] = field(default_factory=lambda: [*EU_EEA_CH, "GB"])  # where to look for offers
+    favorites: list[str] = field(default_factory=list)                    # a few of those, a small bonus
+    home: str = "IT"   # your country: together with it, the countries where you need no visa
+
+
+# Countries where an EU citizen works without a visa (EU, EEA, Switzerland).
+FREE_MOVEMENT = {*EU_EEA_CH, "IT"}
+
+
+def visa_free(iso: str, home: str) -> bool:
+    """Can someone from `home` work in `iso` without a visa? Free movement inside EU/EEA/CH; elsewhere
+    only at home."""
+    return iso == home or (home in FREE_MOVEMENT and iso in FREE_MOVEMENT)
 
 
 @dataclass
@@ -155,8 +165,10 @@ def from_dict(d: dict) -> Prefs:
             setattr(p, key, d[key])
     c = d.get("countries") or {}
     if isinstance(c, dict):
-        p.countries.first = _strs(c.get("first"), p.countries.first, upper=True)
-        p.countries.also = _strs(c.get("also"), p.countries.also, upper=True)
+        first = _strs(c.get("first"), p.countries.first, upper=True)
+        # older settings had a second list, "also" (fine with a visa): it is now part of the one list
+        p.countries.first = first + [x for x in _strs(c.get("also"), [], upper=True) if x not in first]
+        p.countries.favorites = [x for x in _strs(c.get("favorites"), [], upper=True) if x in p.countries.first]
         if isinstance(c.get("home"), str):
             p.countries.home = c["home"].strip().upper()
     p.languages = _strs(d.get("languages"), p.languages, LANGUAGES) or p.languages

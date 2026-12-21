@@ -1,16 +1,23 @@
 // Small building blocks used across pages: score, company mark, status badge, sector tag.
 
+import { type Band, bandOf } from '@shared/score'
 import type { Status } from '@shared/types'
 import { Badge } from '@/components/ui/badge'
 import { SECTOR_LABEL, STATUS_LABEL } from '@/lib/format'
 import { sectorStyle } from '@/lib/sector-style'
 import { cn } from '@/lib/utils'
 
+// The band's colour: green "apply now", light green "good", yellow "worth a look", grey "weak".
+const BAND_TONE: Record<Band['key'], string> = {
+  top: 'bg-[#8fdcae]', good: 'bg-[#d4f1df]', maybe: 'bg-sun', weak: 'bg-muted',
+}
+
 export function ScoreBadge({ score, className }: { score: number; className?: string }) {
-  const tone = score >= 80 ? 'bg-sky' : score >= 60 ? 'bg-peach' : 'bg-muted'
+  const band = bandOf(score)
+  const tone = BAND_TONE[band.key]
   return (
     <span
-      title={`Compatibilità ${score} su 100`}
+      title={`${band.label}: ${score} su 100`}
       className={cn(
         'tabular inline-flex h-7 min-w-11 items-center justify-center rounded-[7px] border-[1.5px] border-ink px-2 font-heading text-sm font-bold text-ink',
         tone,

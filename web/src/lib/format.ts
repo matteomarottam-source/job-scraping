@@ -118,12 +118,14 @@ export function passionsTitle(passions: string[]): string {
 export function reasonLabel(reason: string): string {
   const role = /^ruolo (\w+)$/.exec(reason)
   if (role) return `ruolo: ${TRACK_LABEL[role[1] as Track] ?? role[1]}`
-  const zone = /^zona (A|B|C|IT|\?)(?: \(([^)]*)\))?$/.exec(reason)
+  const zone = /^zona (A|B|C|IT|\?)(?: \(([^)]*)\))?$/.exec(reason)  // scores computed before December 2026
   if (zone) {
     const where = zone[2] ? ` (${zone[2].split(/,\s*/).map(countryName).join(', ')})` : ''
     return ZONE_REASON[zone[1]] + where
   }
-  return reason
+  // country codes in brackets, "niente visto (DE, NL)" -> "niente visto (Germania, Paesi Bassi)"
+  return reason.replace(/\(([A-Z]{2}(?:, [A-Z]{2})*)\)/g, (_, codes: string) =>
+    `(${codes.split(', ').map(countryName).join(', ')})`)
 }
 
 const ZONE_REASON: Record<string, string> = {

@@ -189,11 +189,13 @@ describe('settings', () => {
     await expect(a.saveSettings({ prefs: [] })).rejects.toThrow('Preferenze non valide')
     const p = normalizePrefs({
       roles: ['swe', 'astronaut', 'swe'], levels: [], languages: ['de', 'xx'], skills: ['Python', ' SQL ', 3],
-      countries: { first: ['fr', ' nl '], home: 'de' }, start_year: '2027', enrolled: 'yes', agent: 'other',
+      countries: { first: ['fr', ' nl '], also: ['us', 'FR'], favorites: ['nl', 'jp'], home: 'de' }, start_year: '2027',
+      enrolled: 'yes', agent: 'other',
     }, DEFAULTS, makeIndex(0))
     expect(p).toMatchObject({
       roles: ['swe'], levels: DEFAULTS.levels, languages: ['de'], skills: ['python', 'sql'],
-      countries: { first: ['FR', 'NL'], also: DEFAULTS.countries.also, home: 'DE' }, start_year: DEFAULTS.start_year,
+      // the old second list joins the first; a favourite must be one of the chosen countries
+      countries: { first: ['FR', 'NL', 'US'], favorites: ['NL'], home: 'DE' }, start_year: DEFAULTS.start_year,
       enrolled: DEFAULTS.enrolled, agent: 'claude',
     })
   })

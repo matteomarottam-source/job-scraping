@@ -53,16 +53,16 @@ def place_location(place) -> dict:
 
 
 def country_locations(defaults: list[dict], countries) -> list[dict]:
-    """Where to search when the user chose countries: every one of them, those they want most first
-    (their first choices, then home, then the ones fine with a visa). Within each group the
-    config's own order goes first, then the rest as the user listed them."""
+    """Where to search when the user chose countries: every one of them, their favourites first, then
+    the rest, then home. Within each group the config's own order goes first, then the rest as the
+    user listed them."""
     by_iso = {}
     for loc in defaults:
         for iso in detect_countries([loc.get("location", "")]):
             by_iso.setdefault(iso, loc)
     rank = {iso: i for i, iso in enumerate(by_iso)}
     out: dict[str, dict] = {}
-    for group in (countries.first, [countries.home] if countries.home else [], countries.also):
+    for group in (countries.favorites, countries.first, [countries.home] if countries.home else []):
         for iso in sorted(group, key=lambda c: rank.get(c, len(rank))):
             if iso in by_iso or iso in COUNTRIES:  # a code the boards would not understand is skipped
                 out.setdefault(iso, by_iso.get(iso) or search_location(iso))

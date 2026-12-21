@@ -1,7 +1,11 @@
 """Free local pre-filter: rules only, no LLM. Decides what is worth Claude's quota later.
 
-Score 0-100 = level + role track + location + small bonuses - penalties.
-Every point comes with a human-readable reason, and every risk becomes a flag.
+Score 0-100 = how realistic an offer is for the user: points for what fits (level, role, a country
+without a visa, skills, sector), then ceilings for what makes it unlikely (a visa nobody sponsors, a
+requirement the user does not meet, years of experience). Bands: 85+ apply now, 70-84 good, 50-69 worth
+a look, under 50 weak. Every point comes with a human-readable reason, every ceiling with its "max N"
+line, and every risk becomes a flag. tests/test_calibration.py measures the score against marks given
+by reading whole postings.
 What counts as a good match (roles, countries, languages, sectors, dates) comes from prefs.Prefs.
 """
 
@@ -24,15 +28,16 @@ I = re.I
 LEVEL_INTERN = re.compile(
     r"\b(intern|interns|internship|praktikum|praktikant(in)?|stagiaire|(?<![-\w])stage(?![-\w])|stagiair|"
     r"est[áa]gio|pr[áa]cticas|becari[oa]|trainee(ship)?|tirocinio|werkstudent(in)?|working student|"
-    r"thesis|abschlussarbeit|masterarbeit|summer student|placement|co-?op)\b", I)
+    r"thesis|abschlussarbeit|masterarbeit|meewerkstage|afstudeerstage|summer student|placement|co-?op)\b", I)
 LEVEL_GRAD = re.compile(
     r"\b(graduate|new grad|grad|entry[- ]level|junior|jr\.?|early[- ]career|apprentice|"
-    r"young professional|rotational|graduate program(me)?|starter|associate (data|ai|ml|machine)|"
-    r"associate product manager|apm)\b", I)
+    r"young professional|rotational|graduate program(me)?|starter|associate(?! (director|partner|principal|"
+    r"manager|vp|professor)))\b", I)  # not "APM": in "Senior Engineer - APM UI" it is a product
 SENIOR = re.compile(
     r"\b(senior|sr\.?|staff|principal|lead|leader|head|director|manager|vp|vice president|chief|"
     r"architect|expert|distinguished|fellow|ii|iii|iv|partner|president)\b", I)
-ENROLLED_TITLE = re.compile(r"\b(werkstudent(in)?|working student|thesis|abschlussarbeit|masterarbeit)\b", I)
+ENROLLED_TITLE = re.compile(r"\b(werkstudent(in)?|working student|thesis|abschlussarbeit|masterarbeit|meewerkstage|"
+                            r"afstudeerstage|pflichtpraktikum)\b", I)
 
 AI_TITLE = re.compile(
     r"\b(ai|ia|a\.i\.|artificial intelligence|machine learning|ml|mlops|llms?|genai|gen ai|generative|nlp|"
@@ -45,8 +50,12 @@ DATA_TITLE = re.compile(
 PRODUCT_TITLE = re.compile(
     r"\b(product (manager|owner|analyst|management)|solutions? (engineer|architect|consultant)|"
     r"forward[- ]deployed|customer engineer|sales engineer|technical consultant|consultant|consulting|"
-    r"strategy|innovation|technical program|deployment strategist|implementation|ai transformation)\b", I)
-SWE_TITLE = re.compile(r"\b(software|engineer(ing)?|developer|backend|back-end|full[- ]?stack|python)\b", I)
+    r"(ai|data|product|digital|technology|tech) strateg\w*|innovation|technical program|deployment strategist|"
+    r"implementation|ai transformation)\b", I)
+# "Engineer" alone is not software: "Engineering Specialist" in a chip plant, "Systems Engineering Intern".
+SWE_TITLE = re.compile(
+    r"\b(software|developer|programmer|backend|back-end|front-?end|full[- ]?stack|python|java|devops|"
+    r"(founding|platform|infrastructure|cloud|web|mobile|product|solutions?) engineer(ing)?)\b", I)
 
 # Tracks that only count when the user asks for them (Settings): checked besides the one above.
 EXTRA_TITLES = {
@@ -73,10 +82,17 @@ ENROLLED_DESC = re.compile(
     r"student status|valid student|matriculat\w*|immatrikuliert|eingeschrieben|convention de stage|"
     r"internship agreement|mandatory internship|compulsory internship|pflichtpraktikum|(?<!extra)(?<!extra-)curricular internship|"
     r"tirocinio curriculare|must be a student|still be a student|remain enrolled|returning to (school|university)|"
-    r"pursuing (a|your) (bachelor|master)['’]?s?|in (your|the) (final|last) year)", I)
-PHD_DESC = re.compile(r"\b(ph\.?d\.?|doctoral)\b[^.\n]{0,60}\b(required|candidate|student|must|only)\b", I)
+    r"pursuing (a|your) (bachelor|master|degree)['’]?s?|in (your|the) (final|last) year|currently (enrolled|studying)|"
+    r"regularly enrolled|enrolled at (a |an )?(university|college|school)|enrol+ment (at|in) (a |an )?(university|college)|"
+    r"enrol+ment certificate|(semester|quarter|term) remaining|remaining in (your )?(university|studies|school)|"
+    r"active pursuit of|in the process of (receiving|obtaining|completing)|currently pursuing (a|an|your)\b|"
+    r"stage de fin d['’][ée]tudes|meewerkstage|afstudeerstage|"
+    r"\b(bachelor|master)['’]?s?( or (bachelor|master)['’]?s?)? students?\b|looking for an? students? who|"
+    r"studying (for|towards) (a |an |your )?(bachelor|master|ph\.?d|degree))", I)
+PHD_DESC = re.compile(r"\b(ph\.?d\.?|doctoral)\b[^.\n]{0,60}\b(required|candidate|student|must|only)\b|"
+                      r"pursuing an? (ph\.?d|doctorate)", I)
 YEARS_DESC = re.compile(
-    r"(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*years?[^.\n]{0,40}?experience", I)
+    r"(\d{1,2})\s*\+?\s*(?:(?:-|–|to)\s*\d{1,2}\s*)?\+?\s*years?[^.\n]{0,70}?experience", I)
 LANG_DESC = re.compile(
     r"(fluen\w*|native|business[- ]level|proficien\w*|excellent|very good|strong|written and spoken|"
     r"verhandlungssicher|fließend|flie[sß]end|c1|c2)[ \t]+(?:[\w-]+[ \t]+){0,4}?"
@@ -93,7 +109,30 @@ OWN_LANG = re.compile(
     r"romanian|hungarian)\b", I)
 NO_VISA = re.compile(
     r"((no|not|unable to|cannot|can['’]t|do not|don['’]t)\s+(offer|provide|sponsor)\w*\s+(\w+\s+){0,2}(visa|sponsorship)|"
-    r"must (already )?have (the |full )?(right|authori[sz]ation|eligibility) to work|without (the need for )?(visa )?sponsorship)", I)
+    r"must (already )?have (the |full )?(right|authori[sz]ation|eligibility) to work|without (the need for )?(visa )?sponsorship|"
+    r"must be (legally )?authori[sz]ed to work|(full|existing|current) right to work|(can ?not|unable to|not able to) sponsor|"
+    r"security clearance|\bu\.?s\.? (citizenship|citizens?|persons?)\b)", I)
+# Technologies a title can name ("Java Software Engineer"): one the user does not list is a poor fit.
+TITLE_TECH = ["java", "kotlin", "android", "ios", "swift", "c++", "c#", ".net", "golang", "rust", "scala", "php",
+              "ruby", "sap", "salesforce", "embedded", "react", "typescript", "javascript", "python", "sql"]
+_TITLE_TECH_RX = {t: re.compile(r"(?<![\w.+#])" + re.escape(t) + r"(?![\w+#])", I) for t in TITLE_TECH}
+# The employer helps with the visa: the country then counts almost as one where none is needed.
+VISA_OFFERED = re.compile(
+    r"(visa|work permit)s? sponsorship (is |will be )?(available|provided|offered|possible)|"
+    r"\b(we|will|can|able to) (\w+ ){0,2}(sponsor|support)\w* (\w+ ){0,2}(visas?|work permits?)\b|"
+    r"visa (support|assistance)|(support|help|assist)\w* (\w+ ){0,3}(with|for|in) (\w+ ){0,3}visa|"
+    r"visa application|relocation (and|&) visa", I)
+# "New grads and current students should NOT apply": the posting wants people already at work.
+NO_GRADS = re.compile(
+    r"(new grads?|recent graduates|(current )?students)( and (current )?(students|new grads?))? (should|must|need) not apply|"
+    r"not (open|suitable|eligible) (to|for) (new grads?|students|recent graduates)", I)
+SENIOR_DESC = re.compile(r"\b(senior|staff)[ /-]+(level|or staff|staff level|principal)\b|"
+                         r"seeking (a |an )?(senior|staff|principal)\b", I)
+# "graduate between Fall 2026 and Summer 2027", "planning on graduating in 2028": when the degree has to end.
+GRAD_WINDOW = re.compile(
+    r"\b(graduat(?:e|es|ing|ion)(?:\s+date)?|expected graduation|expected to graduate)(?!\s+(program|scheme|role|"
+    r"position|trainee|level|students?|degree))\b[^.\n;]{0,50}", I)
+SEASON_YEAR = re.compile(r"(?:\b(spring|summer|fall|autumn|winter)\s+)?\b(20\d\d)\b", I)
 UNPAID = re.compile(r"\bunpaid\b|\bnon[- ]paid\b|\bnot paid\b", I)
 CONTRACT_RX = {
     "permanent": re.compile(r"tempo indeterminato|contratto indeterminato|\bpermanent (contract|position|role|job)\b|"
@@ -288,12 +327,12 @@ SKILL_VOCAB = list(dict.fromkeys(DEFAULT_SKILLS + [
 ]))
 
 _GRAD_DESC = re.compile(r"\b(recent graduates?|new grads?|0\s*[-–]\s*[12] years|no (prior )?experience required|"
-                        r"graduate program)", I)
+                        r"graduate program|as an? junior|junior[- ]level|entry[- ]level)", I)
 _EUROPE = re.compile(r"\b(europe|emea|eu)\b", I)
 _YEAR = re.compile(r"\b(20\d\d)\b")
 _SUMMER = re.compile(r"\bsummer\s+(internship\s+)?(20\d\d)\b", I)
 _ENROLLED_TITLE_EXTRA = re.compile(r"pflichtpraktikum|mandatory internship|(?<!extra)(?<!extra-)curricular", I)
-_PHD_TITLE = re.compile(r"\bph\.?d\b", I)
+_PHD_TITLE = re.compile(r"\bph\.?d\b|\bresearch scientist\b", I)
 _LANG_IT_BY_ISO = {_LANG_ISO[name]: it for name, it in _LANG_IT.items()}
 
 
@@ -321,7 +360,12 @@ class Facts:
     langs_strict: list[str]    # of those, the ones asked as a must, not as a choice ("French or English")
     posting_lang: str          # language the description is written in ("" unknown)
     own_langs: list[str]       # ISO codes asked "fluent/native", good news if the user speaks them
-    no_visa: bool
+    no_visa: bool              # no sponsorship, or only for people already allowed to work there
+    visa_offered: bool         # the employer sponsors or helps with the visa
+    no_grads: bool             # new grads and students should not apply
+    senior_desc: bool          # "Senior/Staff level" in the description
+    title_tech: list[str]      # TITLE_TECH terms in the title
+    grad_from: int             # earliest graduation the posting accepts, year*10 + 1 (spring/summer) or 2 (fall/winter); 0 = not said
     unpaid: bool
     years: list[int]           # years (20xx) the title or description mentions
     summer_years: list[int]    # years of "summer (internship) 20xx"
@@ -347,6 +391,16 @@ def strict_languages(desc: str) -> list[str]:
         if not _LANG_CHOICE.search(clause):
             found.add(_LANG_ISO[name])
     return sorted(found)
+
+
+def graduation_from(desc: str) -> int:
+    """Earliest graduation a posting accepts: "graduate in Fall 2027 or Spring 2028" -> 20272 (0: not said)."""
+    found = []
+    for m in GRAD_WINDOW.finditer(desc):
+        for s in SEASON_YEAR.finditer(m.group(0)):
+            season = (s.group(1) or "").lower()
+            found.append(int(s.group(2)) * 10 + (2 if season in ("fall", "autumn", "winter") else 1))
+    return min(found) if found else 0
 
 
 def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> Facts:
@@ -380,6 +434,11 @@ def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> F
         posting_lang=posting_language(desc),
         own_langs=sorted({_LANG_ISO[m.group(2).lower()] for m in OWN_LANG.finditer(desc)}),
         no_visa=bool(NO_VISA.search(desc)),
+        visa_offered=bool(VISA_OFFERED.search(desc)) and not NO_VISA.search(desc),
+        no_grads=bool(NO_GRADS.search(desc)),
+        senior_desc=bool(SENIOR_DESC.search(desc)),
+        grad_from=graduation_from(desc),
+        title_tech=[t for t, rx in _TITLE_TECH_RX.items() if rx.search(title)],
         unpaid=bool(UNPAID.search(desc)),
         years=sorted({int(y) for y in _YEAR.findall(text)}),
         summer_years=sorted({int(m.group(2)) for m in _SUMMER.finditer(text)}),
@@ -407,8 +466,26 @@ def _place_of(f: Facts, p: Prefs) -> str | None:
     return None
 
 
+# Ceilings: what makes an offer unlikely to be had. However well the rest fits, the score stays under
+# the lowest ceiling that applies (bands: 85+ apply now, 70-84 good, 50-69 worth a look, under 50 weak).
+CAP_VISA = 40          # a chosen country that needs a visa, no sponsor mentioned
+CAP_VISA_OFFERED = 70  # needs a visa, the employer sponsors it: still a hurdle
+CAP_NO_VISA = 10       # needs a visa and the posting rules it out (no sponsorship, citizens only)
+CAP_ENROLLED = 35      # only for enrolled students, and the user will have graduated
+CAP_GRAD_LATER = 10    # the degree must end after the user's
+CAP_PHD = 5
+CAP_NO_GRADS = 5       # "new grads should not apply"
+CAP_SENIOR = 15        # "Senior/Staff level" in the description
+CAP_YEARS = {2: 40, 3: 15, 4: 15}   # years asked beyond the user's; 5 or more: 5
+CAP_UNKNOWN_PLACE = 50  # no country recognised
+CAP_NO_DESC = 60        # judged on the title alone
+CAP_LEVEL_UNKNOWN = 40  # neither junior nor intern in the title or text: usually wants experience
+CAP_EACH_MORE = 10      # every further ceiling lowers the lowest one by this much
+
+
 def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None) -> Assessment:
-    """One user's score for a posting, from its facts."""
+    """One user's score for a posting, from its facts: points for what fits, ceilings for what makes it
+    unlikely (a visa, a requirement the user does not meet)."""
     p = prefs or load_prefs()
     tier = best_tier(f.countries, ["europe"] if f.europe else None, p)
     candidates = f.tracks + custom_matches(f.title, p)
@@ -421,6 +498,7 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     experienced = "experienced" in p.levels
     a = Assessment(0, False, level, track, tier, list(f.countries), sector=f.sector)
     score = 0
+    caps: list[tuple[int, str]] = []
 
     if f.senior and level == "unknown" and not experienced:
         a.rejected = "ruolo senior"
@@ -452,6 +530,7 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
         a.rejected = "chiede " + ", ".join(must)
         return a
 
+    # ---- what fits: level, role, place
     if level == "unknown" and f.grad_signal:
         level = a.level = "graduate"
         score += 18; a.reasons.append("+18 junior/neolaureati (dalla descrizione)")
@@ -464,10 +543,8 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
         score += 30; a.reasons.append("+30 tirocinio")
     elif level == "graduate":
         score += 28; a.reasons.append("+28 graduate/junior")
-    if f.enrolled_title and not p.enrolled:
-        score -= 15
-        a.flags.append("working student/tesi: part-time o tesi, non 6 mesi pieni")
-        a.reasons.append("-15 working student/tesi")
+    elif not experienced and f.years_exp is None:  # years asked, when said, are judged below
+        caps.append((CAP_LEVEL_UNKNOWN, "non dice che è per junior o neolaureati"))
 
     points = RANK_POINTS[min(rank, len(RANK_POINTS) - 1)]
     score += points
@@ -475,34 +552,53 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
 
     if p.places:
         if place is not None:
-            score += 20; a.reasons.append(f"+20 zona {place}"); a.flags.append(place)
+            score += 15; a.reasons.append(f"+15 zona {place}"); a.flags.append(place)
         else:
-            score += 10; a.reasons.append("+10 da remoto")
+            score += 8; a.reasons.append("+8 da remoto")
     else:
-        tier_points = {"A": 20, "B": 8, "C": 0, "IT": 0, "?": 6}[tier]
-        score += tier_points
-        a.reasons.append(f"+{tier_points} zona {tier}" + (f" ({', '.join(f.countries)})" if f.countries else ""))
-        if tier == "IT":
-            a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
-        if tier == "B":
-            a.flags.append("serve visto?")
+        where = f" ({', '.join(f.countries)})" if f.countries else ""
+        if tier in ("A", "IT"):
+            score += 15; a.reasons.append(f"+15 niente visto{where}")
+            if tier == "IT":
+                a.flags.append({"IT": "Italia"}.get(p.countries.home, p.countries.home or "nel tuo paese"))
+        elif tier == "B":
+            if f.no_visa:
+                a.flags.append("nessuna sponsorship visto")
+                caps.append((CAP_NO_VISA, f"serve il visto e l'annuncio non lo offre{where}"))
+            elif f.visa_offered:
+                score += 8; a.flags.append("visto offerto"); a.reasons.append(f"+8 visto offerto dall'azienda{where}")
+                caps.append((CAP_VISA_OFFERED, f"serve il visto, anche se l'azienda lo offre{where}"))
+            else:
+                a.flags.append("serve il visto")
+                caps.append((CAP_VISA, f"serve il visto{where}"))
+        elif not f.remote:  # "?": the location names no country we know
+            score += 5; a.reasons.append("+5 paese non indicato")
+            caps.append((CAP_UNKNOWN_PLACE, "paese non chiaro"))
+        else:
+            score += 5; a.reasons.append("+5 da remoto, paese non indicato")
+        favorite = [c for c in f.countries if c in p.countries.favorites]
+        if favorite:
+            score += 5; a.reasons.append(f"+5 paese preferito ({', '.join(favorite)})")
 
     if f.remote:
         a.flags.append("remoto")
 
+    missing = [t for t in f.title_tech if t not in p.skills]
+    if missing:
+        score -= 15; a.reasons.append(f"-15 tecnologia nel titolo che non hai ({', '.join(missing)})")
     found = set(f.skills)
     hits = [t for t in p.skills if t in found]
     if hits:
-        bonus = min(8, 2 * len(hits))
+        bonus = min(6, 2 * len(hits))
         score += bonus
         a.reasons.append(f"+{bonus} competenze tue nel testo ({', '.join(hits[:6])})")
 
     if a.sector in p.sectors.love:
-        score += 10; a.reasons.append(f"+10 settore che ami ({_sector_name(a.sector)})")
+        score += 6; a.reasons.append(f"+6 settore che ami ({_sector_name(a.sector)})")
     elif a.sector in p.sectors.like:
-        score += 5; a.reasons.append(f"+5 settore che ti piace ({_sector_name(a.sector)})")
+        score += 3; a.reasons.append(f"+3 settore che ti piace ({_sector_name(a.sector)})")
     elif f.ai_lab and {"ai_eng", "ai_product"} & set(p.roles[:2]):
-        score += 5; a.reasons.append("+5 AI lab")
+        score += 3; a.reasons.append("+3 AI lab")
 
     # ---- contract, hours, shifts: what the posting says against what the user wants
     for key in f.contracts:
@@ -521,20 +617,35 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     elif f.shifts:
         a.flags.append("lavoro su turni")
 
-    # ---- penalties and flags from the description
-    if not p.enrolled and f.enrolled_only:
-        score -= 5
+    # ---- requirements: they weigh only when they clash with the user's own situation
+    student_only = f.enrolled_only or f.enrolled_title
+    if student_only and not p.enrolled:  # for a student it is no news
         a.flags.append("richiede iscrizione all'università")
-        a.reasons.append("-5 solo per studenti iscritti (controlla la data di laurea)")
+        caps.append((CAP_ENROLLED, "solo per chi è ancora iscritto all'università"))
+    if f.enrolled_title and not p.enrolled:
+        a.flags.append("working student/tesi: part-time o tesi, non 6 mesi pieni")
+    if f.grad_from and not p.enrolled and not experienced and f.grad_from > p.start_year * 10 + 1:
+        year, season = divmod(f.grad_from, 10)
+        when = f"{'autunno ' if season == 2 else ''}{year}"
+        a.flags.append(f"laurea dal {when}")
+        caps.append((CAP_GRAD_LATER, f"chiede di laurearsi dal {when} in poi"))
     if f.phd:
-        score -= 20; a.flags.append("PhD"); a.reasons.append("-20 richiede PhD")
+        a.flags.append("PhD")
+        caps.append((CAP_PHD, "richiede un dottorato"))
+    if f.no_grads and not experienced:
+        a.flags.append("non per neolaureati")
+        caps.append((CAP_NO_GRADS, "esclude neolaureati e studenti"))
+    if f.senior_desc and not experienced:
+        a.flags.append("livello senior")
+        caps.append((CAP_SENIOR, "cerca un profilo senior"))
     if f.years_exp is not None:
         need = f.years_exp
         gap = need - max(0, p.experience_years)  # years asked beyond the ones the user has
-        if gap >= 3:
-            score -= 20; a.flags.append(f"{need}+ anni esperienza"); a.reasons.append(f"-20 chiede {need}+ anni")
-        elif gap == 2:
-            score -= 5; a.flags.append(f"{need} anni esperienza"); a.reasons.append(f"-5 chiede {need} anni")
+        if gap >= 2:
+            a.flags.append(f"{need}+ anni esperienza")
+            caps.append((CAP_YEARS.get(gap, 5), f"chiede {need}+ anni di esperienza"))
+        elif gap == 1:
+            score -= 5; a.reasons.append(f"-5 chiede {need} anni")
     langs = {_LANG_IT_BY_ISO[iso] for iso in f.langs_required if iso not in spoken}
     if written_in and written_in not in ("en", HOME_LANG.get(p.countries.home, "")):
         a.flags.append(f"annuncio in {_LANG_NAMES[written_in]} (lo parli)")
@@ -544,10 +655,6 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     if own:
         score += 3; a.flags.append(f"lingua tua richiesta ({'/'.join(x.upper() for x in own)})")
         a.reasons.append("+3 lingua che parli")
-    if f.no_visa:
-        a.flags.append("nessuna sponsorship visto")
-        if tier in ("B", "C") and not p.places:
-            score -= 10; a.reasons.append("-10 niente visto fuori UE")
     if f.unpaid:
         score -= 30; a.flags.append("non retribuito"); a.reasons.append("-30 non retribuito")
     if "internship" in p.levels:  # start year and length only matter for an internship
@@ -563,16 +670,24 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     if f.posted_at:
         try:
             age = ((today or TODAY()) - date.fromisoformat(f.posted_at[:10])).days
-            if age > 120:
+            if age > 365:
+                score -= 10; a.flags.append(f"pubblicata {age} giorni fa"); a.reasons.append("-10 annuncio di oltre un anno fa")
+            elif age > 120:
                 score -= 5; a.flags.append(f"pubblicata {age} giorni fa"); a.reasons.append("-5 annuncio vecchio")
         except ValueError:
             pass
     if f.desc_empty:
-        score -= 10
         a.flags.append("descrizione assente: controlla lingua/requisiti sul link")
-        a.reasons.append("-10 niente descrizione (valutato solo dal titolo)")
+        caps.append((CAP_NO_DESC, "niente descrizione, valutata solo dal titolo"))
 
-    a.score = max(0, min(100, score))
+    score = max(0, min(100, score))
+    if caps:
+        caps.sort()
+        limit = max(2, caps[0][0] - CAP_EACH_MORE * (len(caps) - 1))
+        if score > limit:
+            a.reasons.append(f"max {limit}: " + "; ".join(why for _, why in caps))
+            score = limit
+    a.score = score
     a.keep = a.score >= MIN_KEEP
     return a
 

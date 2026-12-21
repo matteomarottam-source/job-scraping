@@ -9,6 +9,12 @@ describe('reasonLabel', () => {
     expect(reasonLabel('zona ?')).toBe('sede non chiara')
   })
 
+  it('writes the country codes of the new reasons as names', () => {
+    expect(reasonLabel('niente visto (DE, NL)')).toBe('niente visto (Germania, Paesi Bassi)')
+    expect(reasonLabel('serve il visto (US); chiede 3+ anni di esperienza')).toBe(
+      'serve il visto (Stati Uniti); chiede 3+ anni di esperienza')
+  })
+
   it('leaves the other lines as they are', () => {
     expect(reasonLabel('tirocinio')).toBe('tirocinio')
     expect(reasonLabel('settore che ti piace (software e tech)')).toBe('settore che ti piace (software e tech)')

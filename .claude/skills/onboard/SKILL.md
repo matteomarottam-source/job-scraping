@@ -107,7 +107,7 @@ applica se l'utente non ha ancora salvato le sue Impostazioni). Esempio per un'i
   "remote_ok": false,
   "languages": ["it"],
   "cv_language": "it",
-  "countries": {"first": [], "also": [], "home": "IT"},
+  "countries": {"first": [], "favorites": [], "home": "IT"},
   "skills": ["triage", "gestione della terapia", "medicazioni", "blsd", "prelievi"],
   "sectors": {"love": ["health"], "like": ["public"]},
   "search": {"terms": ["infermiere", "infermiera", "infermiere domiciliare"]}
@@ -133,7 +133,9 @@ ruolo in `custom_roles`.
 neolaureati, junior) ed `experienced` (con esperienza). Chi ha già lavorato nel suo campo ha
 `experienced`, più `experience_years` (anni di lavoro nel campo, contati dal CV). Metti `internship`
 solo se cerca un tirocinio: solo allora contano `start_year`, `duration_months` ed `enrolled`
-(`enrolled` è true solo se sarà ancora iscritto all'università durante il tirocinio).
+(`enrolled` è true solo se sarà ancora iscritto all'università durante il tirocinio). Questi valori
+pesano molto: un annuncio "solo per iscritti", o per chi si laurea dopo `start_year`, resta basso per
+chi non lo è. Se il CV non dice la data di laurea, chiedila nelle domande.
 
 **Contratto e orario.** `contracts` tra `permanent`, `fixed_term`, `freelance`, `apprenticeship`;
 `hours` tra `full_time`, `part_time`; `nights_ok` se i turni di notte vanno bene. Se il CV non lo
@@ -146,9 +148,11 @@ dice lascia `[]` (va bene tutto) e `true`, e chiedilo nelle domande.
   `country` il codice ISO del paese. Al primo giro di solito non lo sai: lascia `places` vuoto e
   chiedilo nelle domande ("In quali città o zone vuoi lavorare? Quanto sei disposta a spostarti?").
   Quando le risposte lo dicono, scrivi `places`.
-- Se vuole muoversi tra paesi interi, lascia `places` vuoto e usa `countries`: `first` i paesi dove
-  vuole andare, `also` quelli che vanno bene con un visto, `home` il suo paese. Le offerte in paesi
-  non elencati (né `first`, né `also`, né `home`) non compaiono.
+- Se vuole muoversi tra paesi interi, lascia `places` vuoto e usa `countries`: `first` tutti i paesi
+  in cui cercare, `favorites` (facoltativo, al massimo 5, scelti tra quelli di `first`) i preferiti,
+  `home` il suo paese. Le offerte in paesi non elencati (né `first`, né `home`) non compaiono. Il
+  visto non si indica: l'app lo deduce da `home` (chi ha casa nell'UE lavora senza visto in UE, SEE e
+  Svizzera) e tiene basse le offerte dove serve, a meno che l'azienda non dica di offrirlo.
 
 **Lingue.** `languages`: codici ISO 639-1 delle lingue in cui sa **lavorare** (almeno B2). Un
 annuncio scritto in un'altra lingua, inglese compreso, non compare: non mettere `en` se l'inglese

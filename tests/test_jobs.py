@@ -310,7 +310,7 @@ def test_sector_of_every_industry():
 def test_passion_sector_bonus():
     plain = assess(job("Data Analyst Intern", "Python and SQL."), TODAY)
     football = assess(job("Data Analyst Intern", "Python and SQL.", company="OneFootball"), TODAY)
-    assert football.sector == "sports" and football.score == plain.score + 10
+    assert football.sector == "sports" and football.score == plain.score + 6
 
 
 def test_sector_queries_interleave():
@@ -342,14 +342,14 @@ def test_prefs_from_settings_file(tmp_path, monkeypatch):
 def test_scoring_follows_the_users_roles():
     from jobhunt.prefs import Countries, Prefs
     friend = Prefs(roles=["consulting", "engineering", "operations"], languages=["en", "it", "de"],
-                   countries=Countries(first=["IT", "DE", "CH"], also=[], home="IT"))
+                   countries=Countries(first=["IT", "DE", "CH"], home="IT"))
     strategy = job("Strategy Consulting Intern", "Python and Excel.", locs=["Milan, Italy"])
     mech = job("Mechanical Engineer Intern", "CAD and FEM, German required.", locs=["Munich, Germany"])
     ai = job("AI Engineer Intern", "Python, LLM.")
-    # the original user: consulting is only a "product" title, mechanical only "swe"
-    assert assess(strategy, TODAY).track == "product" and assess(mech, TODAY).track == "swe"
+    # the original user: consulting is only a "product" title, and a mechanical engineer is not software
+    assert assess(strategy, TODAY).track == "product" and assess(mech, TODAY).rejected == "fuori target"
     s, m, a = (assess(j, TODAY, friend) for j in (strategy, mech, ai))
-    assert s.track == "consulting" and s.tier == "A" and "+40 ruolo consulting" in s.reasons
+    assert s.track == "consulting" and s.tier == "IT" and "+40 ruolo consulting" in s.reasons
     assert m.track == "engineering" and "-10 lingua che non parli" not in m.reasons
     assert a.rejected == "fuori target"
     assert title_gate("Business Analyst", prefs=friend) and not title_gate("Business Analyst")
@@ -371,7 +371,7 @@ def test_search_config_follows_prefs():
     assert out["terms"] == cfg["terms"] and out["sectors"] == cfg["sectors"]
     assert out["locations"][0] == {"location": "Germany"} and len(out["locations"]) == 32  # EU+CH, UK, Italy
     out = search_config(cfg, Prefs(search=Search(terms=["consulting intern"]),
-                                   countries=Countries(first=["IT", "GB"], also=[], home=""),
+                                   countries=Countries(first=["IT", "GB"], home=""),
                                    sectors=Sectors(love=["music"], like=[])))
     assert out["terms"] == ["consulting intern"]
     assert out["locations"] == [{"location": "Italy", "country_indeed": "italy"},
@@ -438,11 +438,16 @@ def test_search_config_uses_places_then_chosen_countries():
     assert search_config(cfg, home_only)["locations"] == [{"location": "Italy", "country_indeed": "italy"}]
     uk_only = prefs.from_dict({"countries": {"first": ["GB"], "also": [], "home": ""}})
     assert search_config(cfg, uk_only)["locations"] == [cfg["locations"][1]]
-    # every chosen country is searched, not only the config's: first choices (config order first),
-    # then home, then the ones fine with a visa; no Indeed site for Malta, LinkedIn only
+    # every chosen country is searched, not only the config's (config order first), then home; the old
+    # second list ("also") joins the first; no Indeed site for Malta, LinkedIn only
     many = prefs.from_dict({"countries": {"first": ["MT", "GB", "DE"], "also": ["JP", "DE"], "home": "IT"}})
+    assert many.countries.first == ["MT", "GB", "DE", "JP"]
     assert [(l["location"], l["country_indeed"]) for l in search_config(cfg, many)["locations"]] == [
-        ("Germany", "germany"), ("United Kingdom", "uk"), ("Malta", ""), ("Italy", "italy"), ("Japan", "japan")]
+        ("Germany", "germany"), ("United Kingdom", "uk"), ("Malta", ""), ("Japan", "japan"), ("Italy", "italy")]
+    # favourites go first; a favourite that is not among the chosen countries is dropped
+    fav = prefs.from_dict({"countries": {"first": ["MT", "GB", "DE"], "favorites": ["MT", "FR"], "home": "IT"}})
+    assert fav.countries.favorites == ["MT"]
+    assert search_config(cfg, fav)["locations"][0]["location"] == "Malta"
 
 
 def test_near_survives_in_the_database(tmp_path):
@@ -520,3 +525,58 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     assert blocks <= set(SECTORS)
     kept = {q.category for q in build_sector_queries(search_config(cfg, everyone))}
     assert kept == blocks
+
+
+# ---- a realistic score: what fits gives points, what makes an offer unlikely puts a ceiling on it
+def test_a_visa_keeps_an_offer_below_the_ones_without():
+    from jobhunt import prefs
+    p = prefs.from_dict({"countries": {"first": [*prefs.EU_EEA_CH, "US"], "home": "IT"}})
+    text = "Python, LLM, RAG. 6 months. "
+    eu = assess(job("AI Engineer Intern", text, ["Berlin, Germany"]), TODAY, p)
+    us = assess(job("AI Engineer Intern", text, ["New York, NY"]), TODAY, p)
+    assert us.tier == "B" and "serve il visto" in us.flags and us.score <= 40 < eu.score
+    sponsor = assess(job("AI Engineer Intern", text + "Visa sponsorship: we do sponsor visas!", ["New York, NY"]), TODAY, p)
+    assert "visto offerto" in sponsor.flags and 40 < sponsor.score <= 70
+    for closed in ("Must be authorized to work in the United States.", "We are unable to sponsor visas.",
+                   "U.S. citizenship required."):
+        a = assess(job("AI Engineer Intern", text + closed, ["New York, NY"]), TODAY, p)
+        assert a.score <= 10 and "visto offerto" not in a.flags, closed
+    # an EU citizen needs no visa anywhere in the EU, EEA or Switzerland; someone from elsewhere does
+    assert prefs.visa_free("CH", "IT") and not prefs.visa_free("US", "IT") and not prefs.visa_free("DE", "US")
+
+
+def test_requirements_weigh_only_against_the_users_own_situation():
+    from jobhunt import prefs
+    graduated = prefs.Prefs(start_year=2027, enrolled=False)
+    student = prefs.Prefs(start_year=2027, enrolled=True)
+    base = "Python, LLM. 6 months. "
+
+    def score(desc, p=graduated, title="AI Engineer Intern"):
+        return assess(job(title, base + desc), TODAY, p)
+
+    assert score("").score > 70
+    for enrolled in ("Requirement for this internship is the enrollment at university.",
+                     "Bachelor's or Master's student in Manufacturing Engineering.",
+                     "Be regularly enrolled at a university during the entire internship period."):
+        assert score(enrolled).score <= 35 and score(enrolled, student).score > 70, enrolled
+    assert score("Currently pursuing or already completed a Master's degree.").score > 70  # a choice
+    later = score("You will graduate in Fall 2027 or Spring 2028.")
+    assert later.score <= 10 and "laurea dal autunno 2027" in later.flags
+    assert score("You will graduate between Fall 2026 and Summer 2027.").score > 70
+    assert score("New grads and current students should NOT apply to this role.").score <= 5
+    assert score("We are seeking Senior/Staff level engineers.").score <= 15
+    assert score("You have 7+ years in data science or a related quantitative role, with experience in SQL.").score <= 5
+    assert score("2+ years of hands-on experience.").score <= 40
+    assert score("Kotlin and Android.", title="Android Developer Intern").score < score("", title="Software Developer Intern").score
+    # no junior word in the title or the text: probably wants experience
+    unknown = assess(job("Machine Learning Engineer", "Python, LLM, deploy models."), TODAY, graduated)
+    assert unknown.score <= 40 and any("non dice che è per junior" in r for r in unknown.reasons)
+    junior = assess(job("AI Strategist", "As a Junior Data & Analytics Consultant you will advise clients."), TODAY,
+                    graduated)
+    assert junior.level == "graduate"
+
+
+def test_more_countries_are_recognised():
+    assert detect_countries(["Manila, Manila, Philippines"]) == ["PH"]
+    assert detect_countries(["Capital Tower, Casablanca, Maroc"]) == ["MA"]
+    assert detect_countries(["Costa Rica"]) == ["CR"]

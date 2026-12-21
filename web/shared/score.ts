@@ -31,6 +31,11 @@ export interface Facts {
   posting_lang: string
   own_langs: string[]
   no_visa: boolean
+  visa_offered: boolean
+  no_grads: boolean
+  senior_desc: boolean
+  title_tech: string[]
+  grad_from: number
   unpaid: boolean
   years: number[]
   summer_years: number[]
@@ -69,7 +74,7 @@ export interface ScorePrefs {
   nights_ok: boolean
   places: Place[]
   remote_ok: boolean
-  countries: { first: string[]; also: string[]; home: string }
+  countries: { first: string[]; favorites: string[]; home: string }
   languages: string[]
   sectors: { love: string[]; like: string[] }
   skills: string[]
@@ -94,8 +99,46 @@ export interface Assessment {
 export const MIN_KEEP = 30
 export const RANK_POINTS = [40, 30, 22, 18, 12, 10, 8, 6, 5]
 
-const TIER_ORDER: Record<Tier, number> = { A: 0, B: 1, C: 2, IT: 3, '?': 4 }
-const TIER_POINTS: Record<Tier, number> = { A: 20, B: 8, C: 0, IT: 0, '?': 6 }
+const TIER_ORDER: Record<Tier, number> = { A: 0, IT: 1, B: 2, C: 3, '?': 4 }
+
+// Countries where an EU citizen works without a visa: EU, EEA, Switzerland (FREE_MOVEMENT in prefs.py).
+export const FREE_MOVEMENT = new Set([
+  'AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'LV', 'LT', 'LU', 'MT', 'NL',
+  'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'CH', 'NO', 'IS', 'LI', 'IT',
+])
+
+/** Can someone from `home` work in `iso` without a visa? */
+export function visaFree(iso: string, home: string): boolean {
+  return iso === home || (FREE_MOVEMENT.has(home) && FREE_MOVEMENT.has(iso))
+}
+
+// Ceilings: what makes an offer unlikely to be had (the CAP_* constants in score.py).
+const CAP_VISA = 40
+const CAP_VISA_OFFERED = 70
+const CAP_NO_VISA = 10
+const CAP_ENROLLED = 35
+const CAP_GRAD_LATER = 10
+const CAP_PHD = 5
+const CAP_NO_GRADS = 5
+const CAP_SENIOR = 15
+const CAP_YEARS: Record<number, number> = { 2: 40, 3: 15, 4: 15 }
+const CAP_UNKNOWN_PLACE = 50
+const CAP_NO_DESC = 60
+const CAP_LEVEL_UNKNOWN = 40
+const CAP_EACH_MORE = 10
+
+/** Score bands, with what each one tells the user. */
+export const BANDS = [
+  { min: 85, key: 'top', label: 'Candidati subito' },
+  { min: 70, key: 'good', label: 'Buona' },
+  { min: 50, key: 'maybe', label: 'Da valutare' },
+  { min: 0, key: 'weak', label: 'Debole' },
+] as const
+export type Band = (typeof BANDS)[number]
+
+export function bandOf(score: number): Band {
+  return BANDS.find((b) => score >= b.min) ?? BANDS[BANDS.length - 1]
+}
 
 // Italian names of the languages a posting may require (ISO 639-1).
 const LANG_IT: Record<string, string> = {
@@ -170,13 +213,13 @@ function sectorName(key: string): string {
   return SECTOR_SHORT[key] || (SECTOR_LABELS[key] ?? key).toLowerCase()
 }
 
-/** A = where the user wants to go, IT = their own country, B = fine with a visa, C = the rest. */
+/** A = chosen, no visa needed; IT = the user's own country; B = chosen, needs a visa; C = not chosen. */
 export function tierOf(iso: string, p: ScorePrefs): Tier {
   const c = p.countries
-  if (iso && c.first.includes(iso)) return 'A'
-  if (iso && iso === c.home) return 'IT'
-  if (iso && c.also.includes(iso)) return 'B'
-  return iso ? 'C' : '?'
+  if (!iso) return '?'
+  if (iso === c.home) return 'IT'
+  if (!c.first.includes(iso)) return 'C'
+  return visaFree(iso, c.home) ? 'A' : 'B'
 }
 
 /** Best tier among the countries; "Europe/EMEA" with no country counts as A. */
@@ -251,6 +294,10 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   const must = [...new Set(f.langs_strict.filter((iso) => !spoken.has(iso)).map((iso) => LANG_IT[iso] ?? iso))].sort()
   if (must.length) return { ...a, rejected: 'chiede ' + must.join(', ') }
 
+  const caps: [number, string][] = []
+  const cap = (limit: number, why: string) => caps.push([limit, why])
+
+  // ---- what fits: level, role, place
   if (level === 'unknown' && f.grad_signal) {
     level = a.level = 'graduate'
     add(18, '+18 junior/neolaureati (dalla descrizione)')
@@ -265,10 +312,8 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
     add(30, '+30 tirocinio')
   } else if (level === 'graduate') {
     add(28, '+28 graduate/junior')
-  }
-  if (f.enrolled_title && !p.enrolled) {
-    a.flags.push('working student/tesi: part-time o tesi, non 6 mesi pieni')
-    add(-15, '-15 working student/tesi')
+  } else if (!experienced && f.years_exp === null) {
+    cap(CAP_LEVEL_UNKNOWN, 'non dice che è per junior o neolaureati')
   }
 
   const points = RANK_POINTS[Math.min(rank, RANK_POINTS.length - 1)]
@@ -277,36 +322,58 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
 
   if (p.places.length) {
     if (place !== null) {
-      add(20, `+20 zona ${place}`)
+      add(15, `+15 zona ${place}`)
       a.flags.push(place)
     } else {
-      add(10, '+10 da remoto')
+      add(8, '+8 da remoto')
     }
   } else {
-    const tierPoints = TIER_POINTS[tier]
-    add(tierPoints, `+${tierPoints} zona ${tier}` + (f.countries.length ? ` (${f.countries.join(', ')})` : ''))
-    if (tier === 'IT') {
-      const home = p.countries.home
-      a.flags.push(home === 'IT' ? 'Italia' : home || 'nel tuo paese')
+    const where = f.countries.length ? ` (${f.countries.join(', ')})` : ''
+    if (tier === 'A' || tier === 'IT') {
+      add(15, `+15 niente visto${where}`)
+      if (tier === 'IT') {
+        const home = p.countries.home
+        a.flags.push(home === 'IT' ? 'Italia' : home || 'nel tuo paese')
+      }
+    } else if (tier === 'B') {
+      if (f.no_visa) {
+        a.flags.push('nessuna sponsorship visto')
+        cap(CAP_NO_VISA, `serve il visto e l'annuncio non lo offre${where}`)
+      } else if (f.visa_offered) {
+        a.flags.push('visto offerto')
+        add(8, `+8 visto offerto dall'azienda${where}`)
+        cap(CAP_VISA_OFFERED, `serve il visto, anche se l'azienda lo offre${where}`)
+      } else {
+        a.flags.push('serve il visto')
+        cap(CAP_VISA, `serve il visto${where}`)
+      }
+    } else if (!f.remote) { // "?": the location names no country we know
+      add(5, '+5 paese non indicato')
+      cap(CAP_UNKNOWN_PLACE, 'paese non chiaro')
+    } else {
+      add(5, '+5 da remoto, paese non indicato')
     }
-    if (tier === 'B') a.flags.push('serve visto?')
+    const favorite = f.countries.filter((c) => p.countries.favorites.includes(c))
+    if (favorite.length) add(5, `+5 paese preferito (${favorite.join(', ')})`)
   }
 
   if (f.remote) a.flags.push('remoto')
 
+  const missing = f.title_tech.filter((t) => !p.skills.includes(t))
+  if (missing.length) add(-15, `-15 tecnologia nel titolo che non hai (${missing.join(', ')})`)
   const found = new Set(f.skills)
   const hits = p.skills.filter((s) => found.has(s))
   if (hits.length) {
-    const bonus = Math.min(8, 2 * hits.length)
+    const bonus = Math.min(6, 2 * hits.length)
     add(bonus, `+${bonus} competenze tue nel testo (${hits.slice(0, 6).join(', ')})`)
   }
 
   if (p.sectors.love.includes(a.sector)) {
-    add(10, `+10 settore che ami (${sectorName(a.sector)})`)
+    add(6, `+6 settore che ami (${sectorName(a.sector)})`)
   } else if (p.sectors.like.includes(a.sector)) {
-    add(5, `+5 settore che ti piace (${sectorName(a.sector)})`)
+    add(3, `+3 settore che ti piace (${sectorName(a.sector)})`)
   } else if (f.ai_lab && p.roles.slice(0, 2).some((r) => r === 'ai_eng' || r === 'ai_product')) {
-    add(5, '+5 AI lab')
+    add(3, '+3 AI lab')
   }
 
   // ---- contract, hours, shifts: what the posting says against what the user wants
@@ -326,23 +393,37 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
     a.flags.push('lavoro su turni')
   }
 
-  // ---- penalties and flags from the description
-  if (!p.enrolled && f.enrolled_only) {
+  // ---- requirements: they weigh only when they clash with the user's own situation
+  if ((f.enrolled_only || f.enrolled_title) && !p.enrolled) {
     a.flags.push("richiede iscrizione all'università")
-    add(-5, '-5 solo per studenti iscritti (controlla la data di laurea)')
+    cap(CAP_ENROLLED, "solo per chi è ancora iscritto all'università")
+  }
+  if (f.enrolled_title && !p.enrolled) a.flags.push('working student/tesi: part-time o tesi, non 6 mesi pieni')
+  if (f.grad_from && !p.enrolled && !experienced && f.grad_from > p.start_year * 10 + 1) {
+    const year = Math.floor(f.grad_from / 10)
+    const when = `${f.grad_from % 10 === 2 ? 'autunno ' : ''}${year}`
+    a.flags.push(`laurea dal ${when}`)
+    cap(CAP_GRAD_LATER, `chiede di laurearsi dal ${when} in poi`)
   }
   if (f.phd) {
     a.flags.push('PhD')
-    add(-20, '-20 richiede PhD')
+    cap(CAP_PHD, 'richiede un dottorato')
+  }
+  if (f.no_grads && !experienced) {
+    a.flags.push('non per neolaureati')
+    cap(CAP_NO_GRADS, 'esclude neolaureati e studenti')
+  }
+  if (f.senior_desc && !experienced) {
+    a.flags.push('livello senior')
+    cap(CAP_SENIOR, 'cerca un profilo senior')
   }
   if (f.years_exp !== null) {
     const need = f.years_exp
     const gap = need - Math.max(0, p.experience_years) // years asked beyond the ones the user has
-    if (gap >= 3) {
+    if (gap >= 2) {
       a.flags.push(`${need}+ anni esperienza`)
-      add(-20, `-20 chiede ${need}+ anni`)
-    } else if (gap === 2) {
-      a.flags.push(`${need} anni esperienza`)
+      cap(CAP_YEARS[gap] ?? 5, `chiede ${need}+ anni di esperienza`)
+    } else if (gap === 1) {
       add(-5, `-5 chiede ${need} anni`)
     }
   }
@@ -358,10 +439,6 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   if (own.length) {
     a.flags.push(`lingua tua richiesta (${own.map((x) => x.toUpperCase()).join('/')})`)
     add(3, '+3 lingua che parli')
-  }
-  if (f.no_visa) {
-    a.flags.push('nessuna sponsorship visto')
-    if ((tier === 'B' || tier === 'C') && !p.places.length) add(-10, '-10 niente visto fuori UE')
   }
   if (f.unpaid) {
     a.flags.push('non retribuito')
@@ -382,17 +459,30 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
   }
   if (f.posted_at) {
     const age = daysSince(f.posted_at, today)
-    if (age !== null && age > 120) {
+    if (age !== null && age > 365) {
+      a.flags.push(`pubblicata ${age} giorni fa`)
+      add(-10, '-10 annuncio di oltre un anno fa')
+    } else if (age !== null && age > 120) {
       a.flags.push(`pubblicata ${age} giorni fa`)
       add(-5, '-5 annuncio vecchio')
     }
   }
   if (f.desc_empty) {
     a.flags.push('descrizione assente: controlla lingua/requisiti sul link')
-    add(-10, '-10 niente descrizione (valutato solo dal titolo)')
+    cap(CAP_NO_DESC, 'niente descrizione, valutata solo dal titolo')
   }
 
-  a.score = Math.max(0, Math.min(100, score))
+  score = Math.max(0, Math.min(100, score))
+  if (caps.length) {
+    // the lowest ceiling, lowered again by every other one (sorted as Python sorts its tuples)
+    caps.sort((x, y) => x[0] - y[0] || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0))
+    const limit = Math.max(2, caps[0][0] - CAP_EACH_MORE * (caps.length - 1))
+    if (score > limit) {
+      a.reasons.push(`max ${limit}: ` + caps.map(([, why]) => why).join('; '))
+      score = limit
+    }
+  }
+  a.score = score
   a.keep = a.score >= MIN_KEEP
   return a
 }
