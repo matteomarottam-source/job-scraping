@@ -2,6 +2,7 @@
 
     uv run jobhunt-jobs collect                 # company ATS boards + JobSpy rotation
     uv run jobhunt-jobs collect --only ats      # only the companies in config/companies.yaml
+    uv run jobhunt-jobs collect --everyone      # for jobhunt web: every role and sector, nobody's settings
     uv run jobhunt-jobs list                    # best open matches, not yet handled
     uv run jobhunt-jobs show 42                 # full posting, score reasons and flags
     uv run jobhunt-jobs set 42 shortlisted      # new|shortlisted|prepared|applied|interview|offer|rejected|ignored
@@ -28,7 +29,8 @@ from pathlib import Path
 import yaml
 
 from .. import paths
-from ..prefs import TRACKS
+from .. import prefs as prefs_mod
+from ..prefs import TRACKS, Prefs, Sectors
 from ..prefs import load as load_prefs
 from . import db
 from .companies import Company, load_companies
@@ -52,7 +54,16 @@ def _fetch_board(c: Company):
         return c, [], f"{type(e).__name__}: {e}"
 
 
+def everyone_prefs() -> Prefs:
+    """The night collection of jobhunt web serves everyone: every role track passes the title check
+    and every sector gets its searches. Nobody's settings.json is read: each browser scores the
+    postings with its own preferences afterwards."""
+    return Prefs(roles=list(TRACKS), sectors=Sectors(love=list(SECTORS), like=[]))
+
+
 def cmd_collect(args) -> int:
+    if args.everyone:
+        prefs_mod.use(everyone_prefs())
     conn = db.connect(args.db)
     started = db.now_iso()
     stats = {"fetched": 0, "kept": 0, "new": 0}
@@ -375,6 +386,8 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--companies", type=Path, default=DEFAULT_COMPANIES)
     c.add_argument("--search", type=Path, default=DEFAULT_SEARCH)
     c.add_argument("--jobspy-queries", type=int, help="override queries_per_run")
+    c.add_argument("--everyone", action="store_true",
+                   help="for jobhunt web: every role track and sector search, ignore settings.json")
     c.set_defaults(func=cmd_collect)
 
     ls = sub.add_parser("list", help="show the best matches")

@@ -190,6 +190,10 @@ Ogni fase finisce con qualcosa di condivisibile.
 - Worker con login Google, sessioni e tabella utenti in D1, con dentro solo l'admin. Test di sicurezza della
   sezione dedicata. Deploy automatico a ogni raccolta.
 - Nessuna AI in questa fase.
+- Fatto: `.github/workflows/nightly.yml` raccoglie ogni notte con `collect --everyone` (tutti i ruoli e i settori,
+  nessun `settings.json`), esporta i file e, quando ci sono i secret Cloudflare, pubblica. Il database delle
+  offerte passa da una notte all'altra nella cache di GitHub Actions (non nella repo pubblica, non come artifact
+  pubblico). `.github/workflows/test.yml` lancia tutti i test a ogni PR.
 
 ### 2. Profilo con l'AI, poi gli amici
 - Worker gateway: chiave segreta, adattatore per il modello scelto, nuovi tentativi, registro in D1.
