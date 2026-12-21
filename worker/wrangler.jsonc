@@ -28,7 +28,7 @@
   ],
   "vars": {
     // Public: it only tells Google which app the login is for. Empty until the OAuth client exists.
-    "GOOGLE_CLIENT_ID": ""
+    "GOOGLE_CLIENT_ID": "709570425328-naebq078v7ke91r2if80qvd0vaoeqe0b.apps.googleusercontent.com"
   }
   // Secret, never here: ADMIN_EMAIL (wrangler secret put ADMIN_EMAIL; locally in .dev.vars).
 }

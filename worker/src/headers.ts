@@ -20,7 +20,8 @@ const CSP_APP = [
 const CSP_LOGIN = [
   "default-src 'none'",
   "script-src 'self' https://accounts.google.com/gsi/client",
-  "style-src 'self' https://accounts.google.com/gsi/style",
+  // Google's button sets inline styles on this page; scripts stay strictly limited.
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
   'frame-src https://accounts.google.com/gsi/',
   "connect-src 'self' https://accounts.google.com/gsi/",
   "img-src 'self' data:",

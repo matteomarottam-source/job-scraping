@@ -259,7 +259,8 @@ describe('login page and headers', () => {
     const csp = res.headers.get('Content-Security-Policy')!
     expect(csp).toContain("script-src 'self' https://accounts.google.com/gsi/client")
     expect(csp).toContain("frame-ancestors 'none'")
-    expect(csp).not.toContain('unsafe-inline')
+    const scripts = csp.split('; ').find((d) => d.startsWith('script-src'))!
+    expect(scripts).not.toContain('unsafe')
     expect(res.headers.get('Cross-Origin-Opener-Policy')).toBe('same-origin-allow-popups')
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     const html = await res.text()
