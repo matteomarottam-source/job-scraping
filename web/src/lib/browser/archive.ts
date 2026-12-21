@@ -417,7 +417,7 @@ export function normalizePrefs(raw: unknown, defaults: Prefs, ix: Pick<IndexFile
     start_year: int(d.start_year, defaults.start_year, 1900, 2100),
     duration_months: int(d.duration_months, defaults.duration_months, 1, 60),
     enrolled: typeof d.enrolled === 'boolean' ? d.enrolled : defaults.enrolled,
-    search: { terms: strs(q.terms, []), countries: strs(q.countries, [], undefined, true) },
+    search: { terms: strs(q.terms, []) },
   }
 }
 

@@ -18,6 +18,8 @@ from ..text import html_to_text
 
 # Indeed wants its own country names; LinkedIn takes the plain English one.
 _INDEED = {"GB": "uk", "US": "usa", "CZ": "czech republic", "AE": "united arab emirates", "KR": "south korea"}
+# Countries Indeed has no site for: searched on LinkedIn only.
+_NO_INDEED = {"BG", "HR", "CY", "EE", "LV", "LT", "MT", "SK", "SI", "IS", "LI", "RS"}
 
 
 @dataclass
@@ -40,7 +42,7 @@ def search_location(iso: str) -> dict:
     """ISO code -> a JobSpy location ({location, country_indeed})."""
     name = COUNTRIES.get(iso, (iso,))[0]
     pretty = {"GB": "United Kingdom", "US": "United States", "CZ": "Czech Republic"}.get(iso, name.title())
-    return {"location": pretty, "country_indeed": _INDEED.get(iso, name)}
+    return {"location": pretty, "country_indeed": "" if iso in _NO_INDEED else _INDEED.get(iso, name)}
 
 
 def place_location(place) -> dict:
@@ -50,24 +52,35 @@ def place_location(place) -> dict:
             "distance": max(5, round(place.radius_km / 1.609)), "place": place.name}
 
 
+def country_locations(defaults: list[dict], countries) -> list[dict]:
+    """Where to search when the user chose countries: every one of them, those they want most first
+    (their first choices, then home, then the ones fine with a visa). Within each group the
+    config's own order goes first, then the rest as the user listed them."""
+    by_iso = {}
+    for loc in defaults:
+        for iso in detect_countries([loc.get("location", "")]):
+            by_iso.setdefault(iso, loc)
+    rank = {iso: i for i, iso in enumerate(by_iso)}
+    out: dict[str, dict] = {}
+    for group in (countries.first, [countries.home] if countries.home else [], countries.also):
+        for iso in sorted(group, key=lambda c: rank.get(c, len(rank))):
+            if iso in by_iso or iso in COUNTRIES:  # a code the boards would not understand is skipped
+                out.setdefault(iso, by_iso.get(iso) or search_location(iso))
+    return list(out.values()) or list(defaults)
+
+
 def search_config(cfg: dict, prefs) -> dict:
     """config/search.yaml adjusted to the user's preferences: their terms; their places, or else
-    their countries; sector searches only for the sectors they love."""
+    every country they chose; sector searches only for the sectors they love."""
     cfg = dict(cfg)
     if prefs.search.terms:
         cfg["terms"] = list(prefs.search.terms)
     elif prefs.custom_roles:  # their own roles and no searches written: search the roles' names
         cfg["terms"] = [r.label for r in prefs.custom_roles if r.id in prefs.roles]
-    wanted = [*prefs.countries.first, *prefs.countries.also, *([prefs.countries.home] if prefs.countries.home else [])]
     if prefs.places:
         cfg["locations"] = [place_location(pl) for pl in prefs.places]
-    elif prefs.search.countries:
-        cfg["locations"] = [search_location(iso) for iso in prefs.search.countries]
     else:
-        # the default locations, but only in countries the user chose; none left -> the chosen ones
-        kept = [loc for loc in cfg.get("locations", [])
-                if set(detect_countries([loc.get("location", "")])) & set(wanted)]
-        cfg["locations"] = kept or [search_location(iso) for iso in dict.fromkeys(wanted)]
+        cfg["locations"] = country_locations(cfg.get("locations", []), prefs.countries)
     sec = cfg.get("sectors")
     if isinstance(sec, dict):
         cfg["sectors"] = {k: v for k, v in sec.items()

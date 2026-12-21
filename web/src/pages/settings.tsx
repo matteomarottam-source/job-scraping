@@ -391,17 +391,10 @@ function PrefsForm({ data }: { data: SettingsData }) {
             <TagInput value={p.skills} onChange={(v) => set('skills', v.map((x) => x.toLowerCase()))} placeholder="Aggiungi e premi Invio" />
           </Field>
           {!WEB && (
-            <>
-              <Field label="Ricerche su LinkedIn e Indeed"
-                hint="Come le scriveresti tu sul sito, nella lingua del posto. Se lasci vuoto cerco i nomi dei tuoi ruoli.">
-                <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. infermiere" />
-              </Field>
-              {where === 'countries' && (
-                <Field label="Paesi in cui cercare" hint="Se lasci vuoto cerco nei paesi scelti qui sopra.">
-                  <CountryPicker compact value={p.search.countries} onChange={(countries) => set('search', { ...p.search, countries })} />
-                </Field>
-              )}
-            </>
+            <Field label="Ricerche su LinkedIn e Indeed"
+              hint="Come le scriveresti tu sul sito, nella lingua del posto. Se lasci vuoto cerco i nomi dei tuoi ruoli. Cerco nelle tue città o in tutti i paesi che hai scelto, a turno.">
+              <TagInput value={p.search.terms} onChange={(terms) => set('search', { ...p.search, terms })} placeholder="es. infermiere" />
+            </Field>
           )}
         </CardContent>
       </Card>

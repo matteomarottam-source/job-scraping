@@ -91,8 +91,7 @@ class Sectors:
 
 @dataclass
 class Search:
-    terms: list[str] = field(default_factory=list)      # empty = config/search.yaml
-    countries: list[str] = field(default_factory=list)  # ISO codes; empty = config/search.yaml
+    terms: list[str] = field(default_factory=list)  # empty = the user's own role names, else config/search.yaml
 
 
 @dataclass
@@ -176,7 +175,6 @@ def from_dict(d: dict) -> Prefs:
     q = d.get("search") or {}
     if isinstance(q, dict):
         p.search.terms = _strs(q.get("terms"), [])
-        p.search.countries = _strs(q.get("countries"), [], upper=True)
     return p
 
 

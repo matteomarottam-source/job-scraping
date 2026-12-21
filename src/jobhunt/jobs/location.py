@@ -24,7 +24,7 @@ COUNTRIES: dict[str, tuple[str, ...]] = {
     "NL": ("netherlands", "the netherlands", "nederland", "holland"), "PL": ("poland", "polska"),
     "PT": ("portugal",), "RO": ("romania",), "SK": ("slovakia",), "SI": ("slovenia",),
     "ES": ("spain", "españa", "espana"), "SE": ("sweden", "sverige"),
-    "CH": ("switzerland", "schweiz", "suisse", "svizzera"), "NO": ("norway", "norge"), "IS": ("iceland",),
+    "CH": ("switzerland", "schweiz", "suisse", "svizzera"), "NO": ("norway", "norge"), "IS": ("iceland",), "LI": ("liechtenstein",),
     "GB": ("united kingdom", "uk", "england", "scotland", "wales", "great britain", "northern ireland"),
     "US": ("united states", "usa", "u.s.", "united states of america"), "CA": ("canada",),
     "SG": ("singapore",), "JP": ("japan",), "IN": ("india",), "IL": ("israel",), "AE": ("united arab emirates", "uae"),

@@ -110,7 +110,7 @@ applica se l'utente non ha ancora salvato le sue Impostazioni). Esempio per un'i
   "countries": {"first": [], "also": [], "home": "IT"},
   "skills": ["triage", "gestione della terapia", "medicazioni", "blsd", "prelievi"],
   "sectors": {"love": ["health"], "like": ["public"]},
-  "search": {"terms": ["infermiere", "infermiera", "infermiere domiciliare"], "countries": []}
+  "search": {"terms": ["infermiere", "infermiera", "infermiere domiciliare"]}
 }
 ```
 
@@ -170,7 +170,7 @@ Nel dubbio `auto`. Il master resta uno: un CV nell'altra lingua riformula gli st
   industry, public.
 - `search.terms`: 4–10 ricerche brevi per LinkedIn e Indeed, scritte come le scriverebbe una persona
   **nella lingua del posto** in cui cerca (in Italia: "infermiere", non "nurse"). Senza livello o
-  città: quelli li aggiunge l'app. `search.countries` lascialo vuoto se ci sono `places`.
+  città: quelli li aggiunge l'app, che cerca nei `places` o in tutti i paesi scelti.
 
 ### 4. Domande → `HOME/onboarding/questions.json`
 Un array di al massimo 8 domande, le più utili per prime:
