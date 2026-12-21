@@ -36,13 +36,14 @@ def _throttle(host: str) -> None:
         time.sleep(slot - now)
 
 
-def _get(url: str, params: dict | None, timeout: float, retries: int, accept: str) -> bytes:
+def _get(url: str, params: dict | None, timeout: float, retries: int, accept: str,
+         headers: dict | None = None) -> bytes:
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
     host = urllib.parse.urlsplit(url).netloc
     for attempt in range(retries + 1):
         _throttle(host)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
+        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
                 return resp.read()
@@ -61,8 +62,9 @@ def _get(url: str, params: dict | None, timeout: float, retries: int, accept: st
     raise FetchError(url)
 
 
-def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3):
-    raw = _get(url, params, timeout, retries, "application/json")
+def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3,
+             headers: dict | None = None):
+    raw = _get(url, params, timeout, retries, "application/json", headers)
     try:
         return json.loads(raw.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):

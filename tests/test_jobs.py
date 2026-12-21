@@ -565,3 +565,57 @@ def test_searches_follow_the_chosen_roles():
     assert search_config(cfg, nurse)["terms"] == ["Infermiera", "finance intern"]
     assert search_config(cfg, Prefs(roles=["ai_eng"]))["terms"] == ["ai intern"]  # a role with none: the old list
     assert search_config(cfg, Prefs(search=Search(terms=["x"])))["terms"] == ["x"]  # their own searches win
+
+
+# ---- Bundesagentur (German public job board), without the network
+def _ba_item(refnr, title, kind="PRAKTIKUM_TRAINEE_WERKSTUDENT", city="München"):
+    return {"referenznummer": refnr, "stellenangebotsTitel": title, "firma": "Muster GmbH",
+            "stellenangebotsart": kind, "datumErsteVeroeffentlichung": "2026-12-10",
+            "stellenlokationen": [{"adresse": {"ort": city, "region": "BAYERN"}}], "externeURL": "https://x/apply"}
+
+
+def test_bundesagentur_searches_roles_in_turn_and_skips_what_is_not_a_job(monkeypatch):
+    from jobhunt.prefs import Prefs
+    from jobhunt.jobs.sources import bundesagentur as ba
+    cfg = {"max_details": 2, "roles": {"engineering": {"praktikum": ["Maschinenbau"], "einstieg": ["Junior Ingenieur"]},
+                                       "finance": {"praktikum": ["Controlling"]}}}
+    assert [(s.term, s.kind) for s in ba.searches(cfg, ["engineering", "finance", "swe"])] == [
+        ("Maschinenbau", "praktikum"), ("Controlling", "praktikum"), ("Junior Ingenieur", "einstieg")]
+    lists = {"Maschinenbau": [_ba_item("1", "Praktikant Maschinenbau"), _ba_item("2", "Duales Studium Maschinenbau"),
+                              _ba_item("3", "Werkstudent Konstruktion"), _ba_item("4", "Praktikum Entwicklung Maschinenbau")],
+             "Controlling": [_ba_item("1", "Praktikant Maschinenbau"), _ba_item("5", "Werkstudent Controlling")],
+             "Junior Ingenieur": [_ba_item("6", "Senior Ingenieur Maschinenbau", "ARBEIT")]}
+    calls = []
+
+    def fake_get_json(url, params=None, headers=None, **kw):
+        assert headers == ba.HEADERS
+        calls.append(url)
+        if "/jobdetails/" in url:
+            return {"stellenangebotsBeschreibung": "<p>Wir suchen <b>dich</b>.</p>", "externeURL": "https://x/apply"}
+        return {"ergebnisliste": lists[params["was"]]}
+
+    monkeypatch.setattr(ba, "get_json", fake_get_json)
+    stored = {"5": "Schon gespeichert."}
+    jobs = list(ba.run(cfg, ["engineering", "finance"], lambda t, h: title_gate(t, h, prefs=Prefs(roles=["engineering", "finance"])),
+                       lambda r: stored.get(r, ""), log=lambda *_: None))
+    by_id = {j.source_id: j for j in jobs}
+    assert "2" not in by_id and "6" not in by_id                     # a study programme, a senior job
+    assert list(by_id) == ["1", "3", "5"]                            # each posting once
+    assert by_id["1"].description == "Wir suchen dich." and by_id["1"].level_hint == "internship"
+    assert by_id["1"].locations == ["München, Bayern, Germany"] and by_id["1"].countries == ["DE"]
+    assert by_id["5"].description == "Schon gespeichert."            # not fetched again
+    assert "4" not in by_id                                          # over max_details: next time
+    assert sum("/jobdetails/" in u for u in calls) == 2
+
+
+def test_postings_no_search_finds_any_more_get_closed(tmp_path):
+    conn = db.connect(tmp_path / "jobs.db")
+    for src, seen in (("jobspy:linkedin", "2026-10-01T00:00:00Z"), ("jobspy:indeed", "2026-12-15T00:00:00Z"),
+                      ("bundesagentur", "2026-11-01T00:00:00Z"), ("greenhouse", "2026-01-01T00:00:00Z")):
+        j = job(f"Data Intern {src}", source=src, source_id=src)  # other titles: not duplicates of each other
+        db.upsert(conn, j, assess(j, TODAY), seen)
+    now = "2026-12-21T03:00:00Z"
+    assert db.close_unseen(conn, "jobspy", 45, now) == 1
+    assert db.close_unseen(conn, "bundesagentur", 30, now) == 1
+    open_ = {r["source"] for r in conn.execute("SELECT source FROM jobs WHERE active=1")}
+    assert open_ == {"jobspy:indeed", "greenhouse"}  # a company board closes its own postings
