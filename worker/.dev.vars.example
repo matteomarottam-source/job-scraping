@@ -1,0 +1,3 @@
+# Copy to .dev.vars (never committed) for `npm run dev`.
+# The Google account with this email becomes the admin at its first login.
+ADMIN_EMAIL=you@example.com

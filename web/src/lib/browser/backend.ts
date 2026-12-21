@@ -11,6 +11,11 @@ export function httpSource(base: string): Source {
   const get = async <T>(path: string): Promise<T | null> => {
     const res = await fetch(`${base}/${path}`, { cache: 'no-cache' })
     if (res.status === 404) return null
+    if (res.status === 401) {
+      // online, the session ended (logout elsewhere, 30 days, blocked): back to the login page
+      location.assign('/auth/login')
+      throw new ArchiveError('Accedi di nuovo per vedere le offerte', 401)
+    }
     if (!res.ok) throw new ArchiveError(`Non riesco a scaricare le offerte (errore ${res.status})`, 502)
     return res.json() as Promise<T>
   }

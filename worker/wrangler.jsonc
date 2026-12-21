@@ -1,0 +1,34 @@
+// The site on Cloudflare: this Worker answers every request first (run_worker_first) and lets
+// through to the static files (../web/dist-web, with the nightly offers in data/) only who is logged in.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jobhunt",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Local site: http://localhost:8788 (also an authorized origin of the Google OAuth client).
+  "dev": { "port": 8788 },
+  "assets": {
+    "directory": "../web/dist-web",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "single-page-application"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jobhunt",
+      // Replaced with the real id when the database is created on Cloudflare (it is not a secret).
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // At most 10 login attempts a minute from the same address.
+  "ratelimits": [
+    { "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
+  "vars": {
+    // Public: it only tells Google which app the login is for. Empty until the OAuth client exists.
+    "GOOGLE_CLIENT_ID": "709570425328-naebq078v7ke91r2if80qvd0vaoeqe0b.apps.googleusercontent.com"
+  }
+  // Secret, never here: ADMIN_EMAIL (wrangler secret put ADMIN_EMAIL; locally in .dev.vars).
+}

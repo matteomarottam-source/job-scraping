@@ -31,3 +31,11 @@ node_modules/
 
 # Screenshot e registrazioni di riferimento (dati personali)
 references/
+
+# Worker (Cloudflare)
+worker/node_modules/
+worker/.wrangler/
+worker/worker-configuration.d.ts
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
