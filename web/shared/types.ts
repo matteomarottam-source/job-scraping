@@ -129,7 +129,7 @@ export interface Prefs {
   start_year: number
   duration_months: number
   enrolled: boolean
-  search: { terms: string[]; countries: string[] }
+  search: { terms: string[] }
 }
 
 export interface SettingsData {

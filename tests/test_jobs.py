@@ -364,11 +364,14 @@ def test_student_friends_keep_enrolment_only_internships():
 
 def test_search_config_follows_prefs():
     from jobhunt.jobs.sources.jobspy_source import search_config
-    from jobhunt.prefs import Prefs, Search, Sectors
+    from jobhunt.prefs import Countries, Prefs, Search, Sectors
     cfg = {"terms": ["ai intern"], "locations": [{"location": "Germany"}],
            "sectors": {"per_run": 2, "locations": [], "sports": ["x"], "music": ["y"]}}
-    assert search_config(cfg, Prefs()) == cfg
-    out = search_config(cfg, Prefs(search=Search(terms=["consulting intern"], countries=["IT", "GB"]),
+    out = search_config(cfg, Prefs())
+    assert out["terms"] == cfg["terms"] and out["sectors"] == cfg["sectors"]
+    assert out["locations"][0] == {"location": "Germany"} and len(out["locations"]) == 32  # EU+CH, UK, Italy
+    out = search_config(cfg, Prefs(search=Search(terms=["consulting intern"]),
+                                   countries=Countries(first=["IT", "GB"], also=[], home=""),
                                    sectors=Sectors(love=["music"], like=[])))
     assert out["terms"] == ["consulting intern"]
     assert out["locations"] == [{"location": "Italy", "country_indeed": "italy"},
@@ -386,7 +389,7 @@ def _nurse():
         "places": [{"name": "Ragusa", "words": ["modica", "vittoria", "comiso"], "radius_km": 30},
                    {"name": "Torino", "words": ["turin"]}],
         "remote_ok": False, "countries": {"first": [], "also": [], "home": "IT"},
-        "search": {"terms": ["infermiere", "infermiera"], "countries": []},
+        "search": {"terms": ["infermiere", "infermiera"]},
     })
 
 
@@ -435,6 +438,11 @@ def test_search_config_uses_places_then_chosen_countries():
     assert search_config(cfg, home_only)["locations"] == [{"location": "Italy", "country_indeed": "italy"}]
     uk_only = prefs.from_dict({"countries": {"first": ["GB"], "also": [], "home": ""}})
     assert search_config(cfg, uk_only)["locations"] == [cfg["locations"][1]]
+    # every chosen country is searched, not only the config's: first choices (config order first),
+    # then home, then the ones fine with a visa; no Indeed site for Malta, LinkedIn only
+    many = prefs.from_dict({"countries": {"first": ["MT", "GB", "DE"], "also": ["JP", "DE"], "home": "IT"}})
+    assert [(l["location"], l["country_indeed"]) for l in search_config(cfg, many)["locations"]] == [
+        ("Germany", "germany"), ("United Kingdom", "uk"), ("Malta", ""), ("Italy", "italy"), ("Japan", "japan")]
 
 
 def test_near_survives_in_the_database(tmp_path):

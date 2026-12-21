@@ -222,7 +222,7 @@ const DUMP: PrefsDump = {
     agent: 'claude', roles: ['ai_eng'], custom_roles: [], levels: ['internship'], experience_years: 0, contracts: [],
     hours: [], nights_ok: true, places: [], remote_ok: true, countries: { first: ['DE'], also: [], home: 'IT' },
     languages: ['en', 'it'], cv_language: 'auto', sectors: { love: ['music'], like: [] }, skills: ['python'], start_year: 2027,
-    duration_months: 6, enrolled: false, search: { terms: [], countries: [] },
+    duration_months: 6, enrolled: false, search: { terms: [] },
   },
   saved_by_user: false, tracks: { ai_eng: 'AI' }, languages: { en: 'english' },
 }
