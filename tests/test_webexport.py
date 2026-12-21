@@ -132,3 +132,20 @@ def test_cli_opens_the_database_read_only(tmp_path, capsys):
     with pytest.raises(sqlite3.OperationalError):  # the same read-only connection refuses writes
         sqlite3.connect(f"file:{path}?mode=ro", uri=True).execute("UPDATE jobs SET title='x'")
     assert cli.main(["--db", str(tmp_path / "missing.db"), "web-export"]) == 1
+
+
+def test_nightly_summary_stops_when_too_few_offers():
+    import importlib.util
+
+    from jobhunt import paths
+
+    spec = importlib.util.spec_from_file_location("nightly_summary", paths.APP / "scripts" / "nightly_summary.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    index = {"count": 2, "updated": "2026-12-21T03:30:00Z", "jobs": [
+        {"source": "greenhouse", "hasDescription": True}, {"source": "jobspy:linkedin", "hasDescription": False}]}
+    text, ok = mod.report(index, None, minimum=300)
+    assert not ok and "non viene pubblicato" in text
+    assert "| jobspy:linkedin | 1 |" in text and "| greenhouse | 1 |" in text
+    _, ok = mod.report({**index, "count": 300}, None, minimum=300)
+    assert ok

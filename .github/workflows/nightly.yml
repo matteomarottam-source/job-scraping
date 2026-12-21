@@ -1,0 +1,98 @@
+# Every night: collect the postings for everyone, turn them into the site's files and, once Cloudflare
+# is set up (the CLOUDFLARE_API_TOKEN secret exists), publish the site with them.
+#
+# The offers database survives from one night to the next in the Actions cache (not in the public
+# repo, not as a public artifact): it remembers when each posting was first seen, which postings
+# closed, and where the JobSpy rotation stopped. It holds public postings only, never anyone's data.
+name: Raccolta notturna
+
+on:
+  schedule:
+    - cron: "17 3 * * *" # about 03:17 UTC; GitHub may start it a little late
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+env:
+  JOBHUNT_HOME: ${{ github.workspace }}/.night # fresh folder: no settings.json, no CV, no statuses
+  WEB_DATA: ${{ github.workspace }}/.night/web
+  MIN_OFFERS: "300" # fewer than this means something broke: do not publish
+
+jobs:
+  collect:
+    name: Raccolta e pubblicazione
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Database of the previous nights
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .night/data/jobs.db
+          key: nightly-db-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nightly-db-
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --extra jobspy --frozen
+
+      - name: Collect (company boards, then LinkedIn and Indeed as a guest)
+        run: uv run jobhunt-jobs collect --everyone
+
+      - name: Save the database for tomorrow
+        if: always() && hashFiles('.night/data/jobs.db') != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .night/data/jobs.db
+          key: nightly-db-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Files for the site
+        run: uv run jobhunt-jobs web-export --out "$WEB_DATA"
+
+      - name: Check and summary
+        run: uv run python scripts/nightly_summary.py
+
+      - name: Is Cloudflare set up?
+        id: cf
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Cloudflare non è ancora configurato: offerte raccolte, sito non pubblicato." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.cf.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            worker/package-lock.json
+
+      - name: Build the site with tonight's offers
+        if: steps.cf.outputs.ready == 'true'
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build:web
+          cp -R "$WEB_DATA" web/dist-web/data
+
+      - name: Publish (database tables, then the Worker and its files)
+        if: steps.cf.outputs.ready == 'true'
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npm ci
+          npx wrangler d1 migrations apply DB --remote
+          npx wrangler deploy

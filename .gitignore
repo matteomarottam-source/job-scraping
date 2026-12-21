@@ -39,3 +39,6 @@ worker/worker-configuration.d.ts
 .dev.vars
 .dev.vars.*
 !.dev.vars.example
+
+# Raccolta notturna provata in locale
+.night/

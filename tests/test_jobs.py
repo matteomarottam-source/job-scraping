@@ -487,3 +487,28 @@ def test_a_country_chosen_shows_its_offers_if_english_is_enough():
     assert not ok.rejected
     assert must.rejected == "chiede giapponese"
     assert unchosen.rejected == "paese non cercato"
+
+def test_everyone_prefs_collect_for_all_roles_and_sectors():
+    """The night collection of jobhunt web must not depend on whoever runs it."""
+    import yaml
+
+    from jobhunt import paths
+    from jobhunt.jobs.cli import everyone_prefs
+    from jobhunt.jobs.sectors import SECTORS
+    from jobhunt.jobs.sources.jobspy_source import build_sector_queries, search_config
+    from jobhunt.prefs import TRACKS, Prefs
+
+    mine = Prefs(roles=["ai_eng"])
+    everyone = everyone_prefs()
+    assert everyone.roles == list(TRACKS)
+    # a mechanical engineering internship is out for an AI-only user, in for the site
+    assert not title_gate("Mechanical Engineering Intern", prefs=mine)
+    assert title_gate("Mechanical Engineering Intern", prefs=everyone)
+    assert title_gate("Finance Intern", prefs=everyone)
+    assert not title_gate("Senior Software Engineer", prefs=everyone)
+    # every sector of search.yaml gets its searches, not only the ones someone loves
+    cfg = yaml.safe_load((paths.APP / "config" / "search.yaml").read_text(encoding="utf-8"))["jobspy"]
+    blocks = {k for k in cfg["sectors"] if k not in ("per_run", "locations")}
+    assert blocks <= set(SECTORS)
+    kept = {q.category for q in build_sector_queries(search_config(cfg, everyone))}
+    assert kept == blocks
