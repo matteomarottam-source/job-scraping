@@ -346,8 +346,10 @@ def test_scoring_follows_the_users_roles():
     strategy = job("Strategy Consulting Intern", "Python and Excel.", locs=["Milan, Italy"])
     mech = job("Mechanical Engineer Intern", "CAD and FEM, German required.", locs=["Munich, Germany"])
     ai = job("AI Engineer Intern", "Python, LLM.")
-    # the original user: consulting is only a "product" title, mechanical only "swe"
-    assert assess(strategy, TODAY).track == "product" and assess(mech, TODAY).track == "swe"
+    # the original user: consulting is only a "product" title; mechanical engineering is not one of
+    # their roles (it used to pass as "swe" because of the word "engineer")
+    assert assess(strategy, TODAY).track == "product"
+    assert assess(mech, TODAY).track == "engineering" and not assess(mech, TODAY).keep
     s, m, a = (assess(j, TODAY, friend) for j in (strategy, mech, ai))
     assert s.track == "consulting" and s.tier == "A" and "+40 ruolo consulting" in s.reasons
     assert m.track == "engineering" and "-10 lingua che non parli" not in m.reasons
@@ -520,3 +522,46 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     assert blocks <= set(SECTORS)
     kept = {q.category for q in build_sector_queries(search_config(cfg, everyone))}
     assert kept == blocks
+    # every role counts the same at night: a title with no level word passes for any role, not only
+    # for the first two; seniors stay out
+    assert not title_gate("Mechanical Engineer", prefs=everyone)
+    assert title_gate("Mechanical Engineer", prefs=everyone, any_rank=True)
+    assert title_gate("Financial Analyst", prefs=everyone, any_rank=True)
+    assert not title_gate("Senior Mechanical Engineer", prefs=everyone, any_rank=True)
+    # and every role has searches, taken one role after the other
+    terms = search_config(cfg, everyone)["terms"]
+    assert set(cfg["roles"]) == set(TRACKS)
+    assert terms[:len(TRACKS)] == [cfg["roles"][t][0] for t in TRACKS]
+    assert set(terms) == {t for ts in cfg["roles"].values() for t in ts}
+
+
+@pytest.mark.parametrize("title, track, level", [
+    ("Entwicklungsingenieur Maschinenbau (m/w/d)", "engineering", "unknown"),
+    ("Praktikant Maschinenbau", "engineering", "internship"),
+    ("Stagista ufficio tecnico", "engineering", "internship"),
+    ("Neolaureato ingegneria gestionale", "engineering", "graduate"),
+    ("Maskiningenjör", "engineering", "unknown"),
+    ("Ingénieur mécanique stagiaire", "engineering", "internship"),
+    ("Engenheiro mecânico júnior", "engineering", "graduate"),
+    ("Mechanical Engineer", "engineering", "unknown"),
+    ("Embedded Software Engineer", "swe", "unknown"),
+    ("Unternehmensberater Junior", "consulting", "graduate"),
+    ("Werkstudent Einkauf", "operations", "internship"),
+    ("Praktikum Rechnungswesen", "finance", "internship"),
+])
+def test_titles_in_other_languages_find_their_role(title, track, level):
+    from jobhunt.jobs.score import level_of, tracks_of
+    assert tracks_of(title)[0] == track and level_of(title) == level
+
+
+def test_searches_follow_the_chosen_roles():
+    from jobhunt.jobs.sources.jobspy_source import search_config
+    from jobhunt.prefs import CustomRole, Prefs, Search
+    cfg = {"terms": ["ai intern"], "locations": [], "roles": {"engineering": ["mech intern", "process engineer"],
+                                                             "finance": ["finance intern"], "swe": ["swe intern"]}}
+    assert search_config(cfg, Prefs(roles=["engineering", "finance"]))["terms"] == [
+        "mech intern", "finance intern", "process engineer"]
+    nurse = Prefs(roles=["r1", "finance"], custom_roles=[CustomRole("r1", "Infermiera", ["infermier"])])
+    assert search_config(cfg, nurse)["terms"] == ["Infermiera", "finance intern"]
+    assert search_config(cfg, Prefs(roles=["ai_eng"]))["terms"] == ["ai intern"]  # a role with none: the old list
+    assert search_config(cfg, Prefs(search=Search(terms=["x"])))["terms"] == ["x"]  # their own searches win
