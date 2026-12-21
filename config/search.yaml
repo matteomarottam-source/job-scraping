@@ -67,3 +67,47 @@ jobspy:
       - video generation machine learning
       - streaming data scientist
       - entertainment data analyst
+
+# Jobsuche della Bundesagentur für Arbeit: tutte le offerte pubblicate in Germania, di ogni settore.
+# Per ogni ruolo, ricerche in tedesco: `praktikum` cerca tirocini, trainee e Werkstudent;
+# `einstieg` cerca primi lavori. Gira solo se cerchi in Germania. La descrizione si scarica
+# una volta per annuncio nuovo, al massimo `max_details` per raccolta (gli altri la volta dopo).
+bundesagentur:
+  days: 14                  # pubblicati negli ultimi 14 giorni
+  per_query: 50
+  max_details: 400
+  roles:
+    ai_eng:
+      praktikum: [Künstliche Intelligenz, Machine Learning]
+      einstieg: [Junior Machine Learning Engineer, Absolvent Künstliche Intelligenz]
+    ai_product:
+      praktikum: [KI Produktmanagement]
+      einstieg: [Junior AI Consultant]
+    data:
+      praktikum: [Data Science, Data Analytics]
+      einstieg: [Junior Data Analyst, Junior Data Scientist]
+    product:
+      praktikum: [Produktmanagement]
+      einstieg: [Junior Produktmanager]
+    swe:
+      praktikum: [Softwareentwicklung]
+      einstieg: [Junior Softwareentwickler]
+    consulting:
+      praktikum: [Consulting, Unternehmensberatung, Strategieberatung]
+      einstieg: [Junior Consultant, Trainee Consulting]
+    engineering:
+      praktikum: [Maschinenbau, Elektrotechnik, Verfahrenstechnik, Wirtschaftsingenieurwesen, Luft- und Raumfahrttechnik]
+      einstieg: [Berufseinsteiger Ingenieur, Absolvent Ingenieur, Junior Ingenieur, Trainee Ingenieur]
+    operations:
+      praktikum: [Supply Chain, Einkauf, Logistik, Projektmanagement]
+      einstieg: [Trainee Supply Chain, Junior Projektmanager, Junior Einkäufer]
+    finance:
+      praktikum: [Controlling, Rechnungswesen, Wirtschaftsprüfung, Finance]
+      einstieg: [Junior Controller, Trainee Finance, Junior Consultant Audit]
+
+# Annunci trovati con una ricerca (LinkedIn, Indeed, Bundesagentur), non leggendo la bacheca
+# intera di un'azienda: nessuno ci dice quando chiudono. Si considerano chiusi quando nessuna
+# ricerca li ritrova da tanti giorni.
+close_unseen_days:
+  jobspy: 45
+  bundesagentur: 30
