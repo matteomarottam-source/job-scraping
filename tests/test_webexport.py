@@ -110,6 +110,35 @@ def test_export_is_repeatable_and_drops_closed_postings(tmp_path):
     assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".web")] == []  # no temporary leftovers
 
 
+def test_same_posting_in_several_cities_is_one_offer(tmp_path):
+    """One opening published once per city is one offer with every city; postings that only look
+    alike (other text, or no text at all) stay apart."""
+    conn = db.connect(tmp_path / "jobs.db")
+    text = "Build ML systems with Python. Internship, 6 months, starting March 2027."
+    copies = [("p-ny", ["New York, NY"], "2026-12-02T08:00:00Z"), ("p-dc", ["Washington, D.C."], "2026-12-01T08:00:00Z"),
+              ("p-de", ["Berlin, Germany"], "2026-12-03T08:00:00Z")]
+    for sid, locs, seen in copies:
+        j = job("Software Engineer, Internship", text, locs, source_id=sid)
+        db.upsert(conn, j, assess(j, TODAY), seen)
+    other = [job("Software Engineer, Internship", "Another team: data platform. Python.", ["London, UK"], source_id="p-uk"),
+             job("Data Intern", "", ["Paris"], source_id="d1"), job("Data Intern", "", ["Lyon"], source_id="d2")]
+    for j in other:
+        db.upsert(conn, j, assess(j, TODAY), "2026-12-01T08:00:00Z")
+    conn.commit()
+    out = tmp_path / "web"
+    export(conn, out)
+    index = json.loads((out / "index.json").read_text())
+    assert index["count"] == 4
+    merged = [s for s in index["jobs"] if s["id"] == stable_id("greenhouse", "p-dc")]  # the first seen keeps its id
+    assert len(merged) == 1 and merged[0]["firstSeen"] == "2026-12-01T08:00:00Z"
+    assert set(merged[0]["facts"]["countries"]) == {"US", "DE"}  # Berlin counts for the score
+    detail = json.loads((out / "jobs" / f"{merged[0]['id']}.json").read_text())
+    assert detail["locations"] == ["Washington, D.C.", "New York, NY", "Berlin, Germany"]
+    for gone in ("p-ny", "p-de"):
+        assert not (out / "jobs" / f"{stable_id('greenhouse', gone)}.json").exists()
+    assert {stable_id("greenhouse", s) for s in ("p-uk", "d1", "d2")} <= {s["id"] for s in index["jobs"]}
+
+
 def test_failed_export_keeps_the_previous_files(tmp_path, monkeypatch):
     conn = _db(tmp_path)
     out = tmp_path / "web"
