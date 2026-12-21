@@ -41,18 +41,43 @@ def _dump(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _same_posting(job) -> tuple:
+    """Postings that are one and the same: same company, same title, same text. Big companies often
+    publish one opening once per city (Palantir in New York, Washington and Palo Alto). Without a
+    text there is nothing to compare, so such a posting stays on its own."""
+    if not job.description.strip():
+        return (job.source, job.source_id)
+    return (job.company.casefold().strip(), job.title.strip(), job.description.strip())
+
+
+def _merge(rows: list) -> tuple:
+    """One posting from the copies of the same one: the first seen (then source and id, for a stable
+    choice) keeps its id and link; the cities and countries of all the copies are added to it."""
+    rows = sorted(rows, key=lambda r: (r["first_seen"], r["source"], r["source_id"]))
+    job = db.row_to_job(rows[0])
+    for r in rows[1:]:
+        other = db.row_to_job(r)
+        job.locations = list(dict.fromkeys([*job.locations, *other.locations]))
+        job.countries = list(dict.fromkeys([*job.countries, *other.countries]))
+        job.near = list(dict.fromkeys([*job.near, *other.near]))
+    return rows[0], job
+
+
 def build(conn: sqlite3.Connection) -> tuple[dict, dict[str, dict]]:
     """The index and the per-posting files, in memory."""
     summaries, details = [], {}
+    groups: dict[tuple, list] = {}
     for r in conn.execute("SELECT * FROM jobs WHERE active=1 ORDER BY source, source_id"):
-        job = db.row_to_job(r)
+        groups.setdefault(_same_posting(db.row_to_job(r)), []).append(r)
+    for rows in groups.values():
+        first, job = _merge(rows)
         jid = stable_id(job.source, job.source_id)
         if jid in details:
             raise RuntimeError(f"due annunci con lo stesso id {jid}: {job.source} {job.source_id}")
         summaries.append({
             "id": jid, "title": job.title, "company": job.company, "source": job.source,
             "location": job.locations[0] if job.locations else "", "postedAt": job.posted_at or None,
-            "firstSeen": r["first_seen"], "hasDescription": bool(job.description.strip()),
+            "firstSeen": first["first_seen"], "hasDescription": bool(job.description.strip()),
             "facts": asdict(extract_facts(job)),
         })
         details[jid] = {
