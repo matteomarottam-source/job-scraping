@@ -69,14 +69,27 @@ def country_locations(defaults: list[dict], countries) -> list[dict]:
     return list(out.values()) or list(defaults)
 
 
+def role_terms(roles: dict, prefs) -> list[str]:
+    """The searches of the roles the user chose, taken one per role in turn (their first role first),
+    so a short rotation already covers every role. Their own roles search their names."""
+    per_role = []
+    for key in prefs.roles:
+        custom = next((r for r in prefs.custom_roles if r.id == key), None)
+        per_role.append([custom.label] if custom else list(roles.get(key) or []))
+    out: list[str] = []
+    for i in range(max((len(t) for t in per_role), default=0)):
+        out += [t[i] for t in per_role if i < len(t)]
+    return list(dict.fromkeys(out))
+
+
 def search_config(cfg: dict, prefs) -> dict:
     """config/search.yaml adjusted to the user's preferences: their terms; their places, or else
     every country they chose; sector searches only for the sectors they love."""
     cfg = dict(cfg)
     if prefs.search.terms:
         cfg["terms"] = list(prefs.search.terms)
-    elif prefs.custom_roles:  # their own roles and no searches written: search the roles' names
-        cfg["terms"] = [r.label for r in prefs.custom_roles if r.id in prefs.roles]
+    elif terms := role_terms(cfg.get("roles") or {}, prefs):
+        cfg["terms"] = terms
     if prefs.places:
         cfg["locations"] = [place_location(pl) for pl in prefs.places]
     else:

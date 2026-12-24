@@ -37,6 +37,7 @@ from .companies import Company, load_companies
 from .http import FetchError
 from .score import assess, title_gate
 from .sectors import SECTORS
+from .sources import bundesagentur
 from .sources.ats import FETCHERS, probe
 from .sources.jobspy_source import build_queries, build_sector_queries, run_queries, search_config
 
@@ -72,7 +73,7 @@ def cmd_collect(args) -> int:
 
     def store(job) -> None:
         stats["fetched"] += 1
-        if not job.title or not title_gate(job.title, job.level_hint):
+        if not job.title or not title_gate(job.title, job.level_hint, any_rank=args.everyone):
             return
         old = conn.execute("SELECT near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
         if old and old["near"]:  # found near one of the user's places by an earlier search
@@ -106,8 +107,9 @@ def cmd_collect(args) -> int:
                     db.mark_closed(conn, c.ats, c.name, {j.source_id for j in jobs})
                 conn.commit()
 
+    search_yaml = yaml.safe_load(Path(args.search).read_text(encoding="utf-8")) or {}
     if args.only in (None, "jobspy"):
-        cfg = (yaml.safe_load(Path(args.search).read_text(encoding="utf-8")) or {}).get("jobspy", {})
+        cfg = search_yaml.get("jobspy", {})
         cfg = search_config(cfg, load_prefs())
         rotations = [("generiche", build_queries(cfg), args.jobspy_queries or cfg.get("queries_per_run", 10),
                       "jobspy_offset"),
@@ -129,6 +131,32 @@ def cmd_collect(args) -> int:
                 print(f"  ! {e}")
                 break
             db.set_meta(conn, meta_key, str((start + n) % len(queries)))
+
+    p = load_prefs()
+    roles = [r for r in p.roles if r in TRACKS]
+    germany = "DE" in {*p.countries.first, p.countries.home, *(pl.country for pl in p.places)}
+    if args.only in (None, "bundesagentur") and roles and germany and "bundesagentur" in search_yaml:
+        print(f"Bundesagentur (Germania): ricerche per {len(roles)} ruoli")
+
+        def stored(refnr: str) -> str:
+            row = conn.execute("SELECT description FROM jobs WHERE source=? AND source_id=?",
+                               (bundesagentur.SOURCE, refnr)).fetchone()
+            return row["description"] if row and row["description"] else ""
+
+        def gate(title: str, level_hint: str) -> bool:
+            return title_gate(title, level_hint, any_rank=args.everyone)
+
+        try:
+            for job in bundesagentur.run(search_yaml["bundesagentur"], roles, gate, stored):
+                store(job)
+            conn.commit()
+        except RuntimeError as e:
+            errors.append(str(e))
+            print(f"  ! {e}")
+
+    for prefix, days in (search_yaml.get("close_unseen_days") or {}).items():
+        if n := db.close_unseen(conn, prefix, days, started):
+            print(f"Chiusi {n} annunci di {prefix} che nessuna ricerca ritrova da {days} giorni.")
 
     conn.execute("INSERT INTO runs(started, finished, scope, fetched, kept, new, errors) VALUES(?,?,?,?,?,?,?)",
                  (started, db.now_iso(), args.only or "all", stats["fetched"], stats["kept"], stats["new"],
@@ -381,7 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("prefs", help="the user's preferences, as JSON").set_defaults(func=cmd_prefs)
 
     c = sub.add_parser("collect", help="fetch new postings")
-    c.add_argument("--only", choices=["ats", "jobspy"])
+    c.add_argument("--only", choices=["ats", "jobspy", "bundesagentur"])
     c.add_argument("--company", help="only companies whose name contains this")
     c.add_argument("--companies", type=Path, default=DEFAULT_COMPANIES)
     c.add_argument("--search", type=Path, default=DEFAULT_SEARCH)

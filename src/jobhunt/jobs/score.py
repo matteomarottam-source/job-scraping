@@ -28,11 +28,15 @@ I = re.I
 LEVEL_INTERN = re.compile(
     r"\b(intern|interns|internship|praktikum|praktikant(in)?|stagiaire|(?<![-\w])stage(?![-\w])|stagiair|"
     r"est[áa]gio|pr[áa]cticas|becari[oa]|trainee(ship)?|tirocinio|werkstudent(in)?|working student|"
-    r"thesis|abschlussarbeit|masterarbeit|meewerkstage|afstudeerstage|summer student|placement|co-?op)\b", I)
+    r"thesis|abschlussarbeit|masterarbeit|meewerkstage|afstudeerstage|summer student|placement|co-?op|"
+    r"stagista|stagisti|tirocinante|estagi[áa]ri[oa]|praktikant(er)?|praktikplats|praktik|stagiair(e)?s?|"
+    r"tesi di laurea)\b", I)
 LEVEL_GRAD = re.compile(
-    r"\b(graduate|new grad|grad|entry[- ]level|junior|jr\.?|early[- ]career|apprentice|"
+    r"\b(graduate|new grad|grad|entry[- ]level|j[uú]nior|jr\.?|early[- ]career|apprentice|"
     r"young professional|rotational|graduate program(me)?|starter|associate(?! (director|partner|principal|"
-    r"manager|vp|professor)))\b", I)  # not "APM": in "Senior Engineer - APM UI" it is a product
+    r"manager|vp|professor))|neolaureat[oaie]|neo[- ]laureat[oaie]|absolvent(in|en)?|"
+    r"berufseinsteiger\w*|einsteiger\w*|jeunes? dipl[oô]m[ée]e?s?|reci[ée]n titulad[oa]s?|rec[ée]m[- ]formad[oa]s?|"
+    r"nyexaminerad\w*|alternance|alternant|apprenti|duales studium)\b", I)  # not "APM": in "Senior Engineer - APM UI" it is a product
 SENIOR = re.compile(
     r"\b(senior|sr\.?|staff|principal|lead|leader|head|director|manager|vp|vice president|chief|"
     r"architect|expert|distinguished|fellow|ii|iii|iv|partner|president)\b", I)
@@ -54,26 +58,34 @@ PRODUCT_TITLE = re.compile(
     r"implementation|ai transformation)\b", I)
 # "Engineer" alone is not software: "Engineering Specialist" in a chip plant, "Systems Engineering Intern".
 SWE_TITLE = re.compile(
-    r"\b(software|developer|programmer|backend|back-end|front-?end|full[- ]?stack|python|java|devops|"
+    r"\b(software|firmware|developer|programmer|backend|back-end|front-?end|full[- ]?stack|python|java|devops|"
     r"(founding|platform|infrastructure|cloud|web|mobile|product|solutions?) engineer(ing)?)\b", I)
 
 # Tracks that only count when the user asks for them (Settings): checked besides the one above.
 EXTRA_TITLES = {
     "consulting": re.compile(
         r"\b(consult\w*|advisory|strategy|strategic|business analyst|transformation|management trainee|"
-        r"berater\w*|beratung|conseil|consultor\w*|consulenza|consulente)\b", I),
+        r"\w*berater\w*|\w*beratung|conseil|consultor\w*|consultoria|consulenza|consulente|konsult\w*|"
+    r"adviseur|advies)\b", I),
     "engineering": re.compile(
         r"\b((mechanical|industrial|process|manufacturing|production|quality|aerospace|automotive|structural|"
         r"design|r&d|electrical|electronics?|civil|chemical|systems?|test|validation|reliability|hardware|"
         r"energy|materials|mechatronics?|robotics|propulsion|thermal|simulation|cae|cad)\s+(engineer\w*|"
         r"engineering|intern\w*)|engineering (intern\w*|trainee|graduate|program\w*)|ingegner\w*|"
-        r"ingenieur\w*|ing[ée]nieur\w*|r&d)\b", I),
+        r"\w*ingenieur\w*|ing[ée]nieur\w*|ingenier[oa]s?|ingenier[ií]a|engenheir[oa]s?|engenharia|"
+    r"\w*ingenj[öo]r\w*|maschinenbau\w*|\w*konstrukt(eur|ion)\w*|elektrotechnik|verfahrenstechnik|"
+    r"fertigungstechnik|produktionstechnik|werktuigbouw\w*|progettist[ai]|ufficio tecnico|"
+    r"meccanic[ao] industriale|ingegneria|bureau d['’]?[ée]tudes|m[ée]canique|g[ée]nie)\b", I),
     "operations": re.compile(
         r"\b(operations?|supply chain|logistics?|procurement|purchasing|sourcing|lean|planning|planner|"
-        r"project management|project manager|pmo|operational excellence)\b", I),
+        r"project management|project manager|pmo|operational excellence|logisti[ck]\w*|einkauf|beschaffung|"
+    r"acquisti|approvvigionament\w*|achats|compras|inköp\w*|pianificazione|produktionsplan\w*|"
+    r"projektmanag\w*|gestione progetti)\b", I),
     "finance": re.compile(
         r"\b(finance|financial|investment|banking|controlling|controller|audit\w*|m&a|private equity|"
-        r"corporate finance|treasury|risk|valuation|equity research)\b", I),
+        r"corporate finance|treasury|risk|valuation|equity research|accounting|accountant|finanz\w*|"
+    r"finanza|finanzas|finan[cç]as|contabil\w*|comptab\w*|buchhalt\w*|rechnungswesen|tesoreria|"
+    r"revisione contabile|wirtschaftspr[üu]f\w*|ekonom\w*|redovis\w*)\b", I),
 }
 
 # ---- description patterns ---------------------------------------------------
@@ -274,6 +286,8 @@ def track_of(title: str, description: str = "") -> str:
         return "data"
     if SWE_TITLE.search(title):
         return "swe"
+    if EXTRA_TITLES["engineering"].search(title):
+        return "engineering"
     return "other"
 
 
@@ -294,15 +308,17 @@ def best_track(title: str, description: str = "", prefs: Prefs | None = None) ->
     return track, rank
 
 
-def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None) -> bool:
-    """Cheap check on the title alone: could this be one of ours?"""
+def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None, any_rank: bool = False) -> bool:
+    """Cheap check on the title alone: could this be one of ours? A title with no level word passes for
+    the user's first two roles only, unless `any_rank` (the night collection for everyone: every
+    role counts the same, each browser ranks them afterwards)."""
     p = prefs or load_prefs()
     level = level_of(title, level_hint)
     experienced = "experienced" in p.levels
     if SENIOR.search(title) and level == "unknown" and not experienced:
         return False
     _, rank = best_track(title, prefs=p)
-    return rank is not None and (rank < 2 or level != "unknown" or experienced)
+    return rank is not None and (any_rank or rank < 2 or level != "unknown" or experienced)
 
 
 # ---- facts and score ----------------------------------------------------------

@@ -346,8 +346,10 @@ def test_scoring_follows_the_users_roles():
     strategy = job("Strategy Consulting Intern", "Python and Excel.", locs=["Milan, Italy"])
     mech = job("Mechanical Engineer Intern", "CAD and FEM, German required.", locs=["Munich, Germany"])
     ai = job("AI Engineer Intern", "Python, LLM.")
-    # the original user: consulting is only a "product" title, and a mechanical engineer is not software
-    assert assess(strategy, TODAY).track == "product" and assess(mech, TODAY).rejected == "fuori target"
+    # the original user: consulting is only a "product" title; mechanical engineering is not one of
+    # their roles (it used to pass as "swe" because of the word "engineer")
+    assert assess(strategy, TODAY).track == "product"
+    assert assess(mech, TODAY).track == "engineering" and not assess(mech, TODAY).keep
     s, m, a = (assess(j, TODAY, friend) for j in (strategy, mech, ai))
     assert s.track == "consulting" and s.tier == "IT" and "+40 ruolo consulting" in s.reasons
     assert m.track == "engineering" and "-10 lingua che non parli" not in m.reasons
@@ -525,6 +527,103 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     assert blocks <= set(SECTORS)
     kept = {q.category for q in build_sector_queries(search_config(cfg, everyone))}
     assert kept == blocks
+    # every role counts the same at night: a title with no level word passes for any role, not only
+    # for the first two; seniors stay out
+    assert not title_gate("Mechanical Engineer", prefs=everyone)
+    assert title_gate("Mechanical Engineer", prefs=everyone, any_rank=True)
+    assert title_gate("Financial Analyst", prefs=everyone, any_rank=True)
+    assert not title_gate("Senior Mechanical Engineer", prefs=everyone, any_rank=True)
+    # and every role has searches, taken one role after the other
+    terms = search_config(cfg, everyone)["terms"]
+    assert set(cfg["roles"]) == set(TRACKS)
+    assert terms[:len(TRACKS)] == [cfg["roles"][t][0] for t in TRACKS]
+    assert set(terms) == {t for ts in cfg["roles"].values() for t in ts}
+
+
+@pytest.mark.parametrize("title, track, level", [
+    ("Entwicklungsingenieur Maschinenbau (m/w/d)", "engineering", "unknown"),
+    ("Praktikant Maschinenbau", "engineering", "internship"),
+    ("Stagista ufficio tecnico", "engineering", "internship"),
+    ("Neolaureato ingegneria gestionale", "engineering", "graduate"),
+    ("Maskiningenjör", "engineering", "unknown"),
+    ("Ingénieur mécanique stagiaire", "engineering", "internship"),
+    ("Engenheiro mecânico júnior", "engineering", "graduate"),
+    ("Mechanical Engineer", "engineering", "unknown"),
+    ("Embedded Software Engineer", "swe", "unknown"),
+    ("Unternehmensberater Junior", "consulting", "graduate"),
+    ("Werkstudent Einkauf", "operations", "internship"),
+    ("Praktikum Rechnungswesen", "finance", "internship"),
+])
+def test_titles_in_other_languages_find_their_role(title, track, level):
+    from jobhunt.jobs.score import level_of, tracks_of
+    assert tracks_of(title)[0] == track and level_of(title) == level
+
+
+def test_searches_follow_the_chosen_roles():
+    from jobhunt.jobs.sources.jobspy_source import search_config
+    from jobhunt.prefs import CustomRole, Prefs, Search
+    cfg = {"terms": ["ai intern"], "locations": [], "roles": {"engineering": ["mech intern", "process engineer"],
+                                                             "finance": ["finance intern"], "swe": ["swe intern"]}}
+    assert search_config(cfg, Prefs(roles=["engineering", "finance"]))["terms"] == [
+        "mech intern", "finance intern", "process engineer"]
+    nurse = Prefs(roles=["r1", "finance"], custom_roles=[CustomRole("r1", "Infermiera", ["infermier"])])
+    assert search_config(cfg, nurse)["terms"] == ["Infermiera", "finance intern"]
+    assert search_config(cfg, Prefs(roles=["ai_eng"]))["terms"] == ["ai intern"]  # a role with none: the old list
+    assert search_config(cfg, Prefs(search=Search(terms=["x"])))["terms"] == ["x"]  # their own searches win
+
+
+# ---- Bundesagentur (German public job board), without the network
+def _ba_item(refnr, title, kind="PRAKTIKUM_TRAINEE_WERKSTUDENT", city="München"):
+    return {"referenznummer": refnr, "stellenangebotsTitel": title, "firma": "Muster GmbH",
+            "stellenangebotsart": kind, "datumErsteVeroeffentlichung": "2026-12-10",
+            "stellenlokationen": [{"adresse": {"ort": city, "region": "BAYERN"}}], "externeURL": "https://x/apply"}
+
+
+def test_bundesagentur_searches_roles_in_turn_and_skips_what_is_not_a_job(monkeypatch):
+    from jobhunt.prefs import Prefs
+    from jobhunt.jobs.sources import bundesagentur as ba
+    cfg = {"max_details": 2, "roles": {"engineering": {"praktikum": ["Maschinenbau"], "einstieg": ["Junior Ingenieur"]},
+                                       "finance": {"praktikum": ["Controlling"]}}}
+    assert [(s.term, s.kind) for s in ba.searches(cfg, ["engineering", "finance", "swe"])] == [
+        ("Maschinenbau", "praktikum"), ("Controlling", "praktikum"), ("Junior Ingenieur", "einstieg")]
+    lists = {"Maschinenbau": [_ba_item("1", "Praktikant Maschinenbau"), _ba_item("2", "Duales Studium Maschinenbau"),
+                              _ba_item("3", "Werkstudent Konstruktion"), _ba_item("4", "Praktikum Entwicklung Maschinenbau")],
+             "Controlling": [_ba_item("1", "Praktikant Maschinenbau"), _ba_item("5", "Werkstudent Controlling")],
+             "Junior Ingenieur": [_ba_item("6", "Senior Ingenieur Maschinenbau", "ARBEIT")]}
+    calls = []
+
+    def fake_get_json(url, params=None, headers=None, **kw):
+        assert headers == ba.HEADERS
+        calls.append(url)
+        if "/jobdetails/" in url:
+            return {"stellenangebotsBeschreibung": "<p>Wir suchen <b>dich</b>.</p>", "externeURL": "https://x/apply"}
+        return {"ergebnisliste": lists[params["was"]]}
+
+    monkeypatch.setattr(ba, "get_json", fake_get_json)
+    stored = {"5": "Schon gespeichert."}
+    jobs = list(ba.run(cfg, ["engineering", "finance"], lambda t, h: title_gate(t, h, prefs=Prefs(roles=["engineering", "finance"])),
+                       lambda r: stored.get(r, ""), log=lambda *_: None))
+    by_id = {j.source_id: j for j in jobs}
+    assert "2" not in by_id and "6" not in by_id                     # a study programme, a senior job
+    assert list(by_id) == ["1", "3", "5"]                            # each posting once
+    assert by_id["1"].description == "Wir suchen dich." and by_id["1"].level_hint == "internship"
+    assert by_id["1"].locations == ["München, Bayern, Germany"] and by_id["1"].countries == ["DE"]
+    assert by_id["5"].description == "Schon gespeichert."            # not fetched again
+    assert "4" not in by_id                                          # over max_details: next time
+    assert sum("/jobdetails/" in u for u in calls) == 2
+
+
+def test_postings_no_search_finds_any_more_get_closed(tmp_path):
+    conn = db.connect(tmp_path / "jobs.db")
+    for src, seen in (("jobspy:linkedin", "2026-10-01T00:00:00Z"), ("jobspy:indeed", "2026-12-15T00:00:00Z"),
+                      ("bundesagentur", "2026-11-01T00:00:00Z"), ("greenhouse", "2026-01-01T00:00:00Z")):
+        j = job(f"Data Intern {src}", source=src, source_id=src)  # other titles: not duplicates of each other
+        db.upsert(conn, j, assess(j, TODAY), seen)
+    now = "2026-12-21T03:00:00Z"
+    assert db.close_unseen(conn, "jobspy", 45, now) == 1
+    assert db.close_unseen(conn, "bundesagentur", 30, now) == 1
+    open_ = {r["source"] for r in conn.execute("SELECT source FROM jobs WHERE active=1")}
+    assert open_ == {"jobspy:indeed", "greenhouse"}  # a company board closes its own postings
 
 
 # ---- a realistic score: what fits gives points, what makes an offer unlikely puts a ceiling on it

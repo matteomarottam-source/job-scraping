@@ -6,7 +6,7 @@ import json
 import re
 import sqlite3
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .models import Job
@@ -104,7 +104,7 @@ def upsert(conn: sqlite3.Connection, job: Job, a: Assessment, seen_at: str | Non
     row = conn.execute("SELECT id, near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
     # a posting found near a place once stays near it, whatever search finds it next
     near = list(dict.fromkeys([*json.loads(row["near"] or "[]"), *job.near])) if row else list(job.near)
-    if row is None and job.source.startswith("jobspy"):
+    if row is None and job.source.startswith(("jobspy", "bundesagentur")):
         # the same posting from a company's own ATS (or another board) wins
         if conn.execute("SELECT 1 FROM jobs WHERE dup_key=? AND source!=?", (key, job.source)).fetchone():
             return "duplicate"
@@ -153,6 +153,16 @@ def mark_closed(conn: sqlite3.Connection, source: str, company: str, still_open:
     gone = [r["id"] for r in rows if r["source_id"] not in still_open]
     conn.executemany("UPDATE jobs SET active=0 WHERE id=?", [(i,) for i in gone])
     return len(gone)
+
+
+def close_unseen(conn: sqlite3.Connection, source_prefix: str, days: int, now: str | None = None) -> int:
+    """Postings found by searches (no full board to compare with) are closed when no search has found
+    them for `days` days. Returns how many."""
+    now_dt = datetime.strptime(now or now_iso(), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    cutoff = (now_dt - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cur = conn.execute("UPDATE jobs SET active=0 WHERE active=1 AND (source=? OR source LIKE ?) AND last_seen < ?",
+                       (source_prefix, f"{source_prefix}:%", cutoff))
+    return cur.rowcount
 
 
 def row_to_job(r: sqlite3.Row) -> Job:
