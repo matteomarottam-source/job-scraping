@@ -43,10 +43,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --extra jobspy --frozen
 
-      # 24 LinkedIn/Indeed searches a night (a user's own collection makes 10): every role gets at
-      # least two, one country after the other. Still few and slow, as a guest.
+      # 36 LinkedIn/Indeed searches a night (a user's own collection makes 10): each one another
+      # country with another role. Still few and slow, as a guest.
       - name: Collect (company boards, then LinkedIn and Indeed as a guest)
-        run: uv run jobhunt-jobs collect --everyone --jobspy-queries 24
+        run: uv run jobhunt-jobs collect --everyone --jobspy-queries 36
 
       - name: Save the database for tomorrow
         if: always() && hashFiles('.night/data/jobs.db') != ''

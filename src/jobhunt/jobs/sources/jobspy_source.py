@@ -10,11 +10,12 @@ import math
 import random
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..location import COUNTRIES, detect_countries
 from ..models import Job
 from ..text import html_to_text
+from ...prefs import TRACKS
 
 # Indeed wants its own country names; LinkedIn takes the plain English one.
 _INDEED = {"GB": "uk", "US": "usa", "CZ": "czech republic", "AE": "united arab emirates", "KR": "south korea"}
@@ -33,9 +34,16 @@ class Query:
 
 
 def build_queries(cfg: dict) -> list[Query]:
-    return [Query(term, loc["location"], loc.get("country_indeed", ""), place=loc.get("place", ""),
-                  distance=loc.get("distance", 0))
-            for loc in cfg.get("locations", []) for term in cfg.get("terms", [])]
+    """Every term in every location. A run takes only the next few, so they are laid out for variety:
+    each query is another location with another term (hence another role), not one country at a time."""
+    locs = [(loc, loc.get("terms") or cfg.get("terms", [])) for loc in cfg.get("locations", [])]
+    out = []
+    for turn in range(max((len(terms) for _, terms in locs), default=0)):
+        for i, (loc, terms) in enumerate(locs):
+            if turn < len(terms):
+                out.append(Query(terms[(turn + i) % len(terms)], loc["location"], loc.get("country_indeed", ""),
+                                 place=loc.get("place", ""), distance=loc.get("distance", 0)))
+    return out
 
 
 def search_location(iso: str) -> dict:
@@ -73,7 +81,7 @@ def role_terms(roles: dict, prefs) -> list[str]:
     """The searches of the roles the user chose, taken one per role in turn (their first role first),
     so a short rotation already covers every role. Their own roles search their names."""
     per_role = []
-    for key in prefs.roles:
+    for key in prefs.roles or TRACKS:
         custom = next((r for r in prefs.custom_roles if r.id == key), None)
         per_role.append([custom.label] if custom else list(roles.get(key) or []))
     out: list[str] = []
@@ -94,6 +102,14 @@ def search_config(cfg: dict, prefs) -> dict:
         cfg["locations"] = [place_location(pl) for pl in prefs.places]
     else:
         cfg["locations"] = country_locations(cfg.get("locations", []), prefs.countries)
+    local = cfg.get("local_roles") or {}
+    if local and not prefs.search.terms:  # the country's own language first, then English
+        for i, loc in enumerate(cfg["locations"]):
+            iso = next(iter(detect_countries([loc.get("country_indeed") or loc["location"], loc["location"]])), "")
+            only_builtin = replace(prefs, custom_roles=[], roles=[r for r in prefs.roles if r in TRACKS]) if prefs.roles else prefs
+            if iso in local and (not prefs.roles or only_builtin.roles):
+                own = role_terms(local[iso], only_builtin)
+                cfg["locations"][i] = {**loc, "terms": list(dict.fromkeys([*own, *cfg.get("terms", [])]))}
     sec = cfg.get("sectors")
     if isinstance(sec, dict):
         cfg["sectors"] = {k: v for k, v in sec.items()

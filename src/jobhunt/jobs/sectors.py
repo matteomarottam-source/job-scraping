@@ -39,7 +39,8 @@ PASSIONS = ("sports", "music", "film")
 CATEGORY_SECTOR = {
     "sports": "sports", "football": "sports", "music": "music", "film": "film", "gaming": "gaming",
     "ai_lab": "ai", "ai_scaleup": "ai", "consulting": "consulting", "aerospace": "aerospace",
-    "bigtech": "tech", "scaleup": "tech",
+    "bigtech": "tech", "scaleup": "tech", "medtech": "health", "mobility": "mobility", "industry": "industry",
+    "energy": "energy", "engineering": "industry", "consumer": "consumer",
 }
 
 KNOWN_COMPANIES: dict[str, list[str]] = {

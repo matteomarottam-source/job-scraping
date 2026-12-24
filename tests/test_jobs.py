@@ -2,6 +2,8 @@ from datetime import date
 
 import pytest
 
+from conftest import AI_PROFILE
+
 from jobhunt.jobs import db
 from jobhunt.jobs.companies import Company
 from jobhunt.jobs.location import best_tier, detect_countries
@@ -346,10 +348,10 @@ def test_scoring_follows_the_users_roles():
     strategy = job("Strategy Consulting Intern", "Python and Excel.", locs=["Milan, Italy"])
     mech = job("Mechanical Engineer Intern", "CAD and FEM, German required.", locs=["Munich, Germany"])
     ai = job("AI Engineer Intern", "Python, LLM.")
-    # the original user: consulting is only a "product" title; mechanical engineering is not one of
+    # someone in AI: consulting is only a "product" title; mechanical engineering is not one of
     # their roles (it used to pass as "swe" because of the word "engineer")
     assert assess(strategy, TODAY).track == "product"
-    assert assess(mech, TODAY).track == "engineering" and not assess(mech, TODAY).keep
+    assert assess(mech, TODAY).track == "mechanical" and not assess(mech, TODAY).keep
     s, m, a = (assess(j, TODAY, friend) for j in (strategy, mech, ai))
     assert s.track == "consulting" and s.tier == "IT" and "+40 ruolo consulting" in s.reasons
     assert m.track == "engineering" and "-10 lingua che non parli" not in m.reasons
@@ -369,7 +371,7 @@ def test_search_config_follows_prefs():
     from jobhunt.prefs import Countries, Prefs, Search, Sectors
     cfg = {"terms": ["ai intern"], "locations": [{"location": "Germany"}],
            "sectors": {"per_run": 2, "locations": [], "sports": ["x"], "music": ["y"]}}
-    out = search_config(cfg, Prefs())
+    out = search_config(cfg, Prefs(sectors=Sectors(love=["sports", "music"])))
     assert out["terms"] == cfg["terms"] and out["sectors"] == cfg["sectors"]
     assert out["locations"][0] == {"location": "Germany"} and len(out["locations"]) == 32  # EU+CH, UK, Italy
     out = search_config(cfg, Prefs(search=Search(terms=["consulting intern"]),
@@ -510,7 +512,7 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     from jobhunt import paths
     from jobhunt.jobs.cli import everyone_prefs
     from jobhunt.jobs.sectors import SECTORS
-    from jobhunt.jobs.sources.jobspy_source import build_sector_queries, search_config
+    from jobhunt.jobs.sources.jobspy_source import build_queries, build_sector_queries, search_config
     from jobhunt.prefs import TRACKS, Prefs
 
     mine = Prefs(roles=["ai_eng"])
@@ -529,8 +531,8 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     assert kept == blocks
     # every role counts the same at night: a title with no level word passes for any role, not only
     # for the first two; seniors stay out
-    assert not title_gate("Mechanical Engineer", prefs=everyone)
-    assert title_gate("Mechanical Engineer", prefs=everyone, any_rank=True)
+    assert not title_gate("Civil Engineer", prefs=everyone)
+    assert title_gate("Civil Engineer", prefs=everyone, any_rank=True)
     assert title_gate("Financial Analyst", prefs=everyone, any_rank=True)
     assert not title_gate("Senior Mechanical Engineer", prefs=everyone, any_rank=True)
     # and every role has searches, taken one role after the other
@@ -538,17 +540,20 @@ def test_everyone_prefs_collect_for_all_roles_and_sectors():
     assert set(cfg["roles"]) == set(TRACKS)
     assert terms[:len(TRACKS)] == [cfg["roles"][t][0] for t in TRACKS]
     assert set(terms) == {t for ts in cfg["roles"].values() for t in ts}
+    # one night's searches are all different countries and roles, not one country at a time
+    night = build_queries(search_config(cfg, everyone))[:20]
+    assert len({q.location for q in night}) == 20 and len({q.term for q in night}) >= 15
 
 
 @pytest.mark.parametrize("title, track, level", [
-    ("Entwicklungsingenieur Maschinenbau (m/w/d)", "engineering", "unknown"),
-    ("Praktikant Maschinenbau", "engineering", "internship"),
+    ("Entwicklungsingenieur Maschinenbau (m/w/d)", "mechanical", "unknown"),
+    ("Praktikant Maschinenbau", "mechanical", "internship"),
     ("Stagista ufficio tecnico", "engineering", "internship"),
-    ("Neolaureato ingegneria gestionale", "engineering", "graduate"),
-    ("Maskiningenjör", "engineering", "unknown"),
-    ("Ingénieur mécanique stagiaire", "engineering", "internship"),
-    ("Engenheiro mecânico júnior", "engineering", "graduate"),
-    ("Mechanical Engineer", "engineering", "unknown"),
+    ("Neolaureato ingegneria gestionale", "industrial", "graduate"),
+    ("Maskiningenjör", "mechanical", "unknown"),
+    ("Ingénieur mécanique stagiaire", "mechanical", "internship"),
+    ("Engenheiro mecânico júnior", "mechanical", "graduate"),
+    ("Mechanical Engineer", "mechanical", "unknown"),
     ("Embedded Software Engineer", "swe", "unknown"),
     ("Unternehmensberater Junior", "consulting", "graduate"),
     ("Werkstudent Einkauf", "operations", "internship"),
@@ -646,8 +651,8 @@ def test_a_visa_keeps_an_offer_below_the_ones_without():
 
 def test_requirements_weigh_only_against_the_users_own_situation():
     from jobhunt import prefs
-    graduated = prefs.Prefs(start_year=2027, enrolled=False)
-    student = prefs.Prefs(start_year=2027, enrolled=True)
+    graduated = prefs.from_dict({**AI_PROFILE, "start_year": 2027, "enrolled": False})
+    student = prefs.from_dict({**AI_PROFILE, "start_year": 2027, "enrolled": True})
     base = "Python, LLM. 6 months. "
 
     def score(desc, p=graduated, title="AI Engineer Intern"):

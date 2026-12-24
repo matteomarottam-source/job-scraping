@@ -23,7 +23,7 @@ import json
 import re
 import sys
 import textwrap
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import yaml
@@ -33,7 +33,7 @@ from .. import prefs as prefs_mod
 from ..prefs import TRACKS, Prefs, Sectors
 from ..prefs import load as load_prefs
 from . import db
-from .companies import Company, load_companies
+from .companies import SEARCHED, Company, load_companies
 from .http import FetchError
 from .score import assess, title_gate
 from .sectors import SECTORS
@@ -46,9 +46,10 @@ DEFAULT_COMPANIES = paths.config_file("companies.yaml")
 DEFAULT_SEARCH = paths.config_file("search.yaml")
 
 
-def _fetch_board(c: Company):
+def _fetch_board(c: Company, gate, known: dict, countries: set[str]):
+    extra = {"known": known.get(c.ats, {}), "countries": countries} if c.ats in SEARCHED else {}
     try:
-        return c, list(FETCHERS[c.ats](c, title_gate)), None
+        return c, list(FETCHERS[c.ats](c, gate, **extra)), None
     except FetchError as e:
         return c, [], str(e)
     except Exception as e:  # a malformed board must not stop the run
@@ -71,9 +72,12 @@ def cmd_collect(args) -> int:
     errors: list[str] = []
     new_ids: list[int] = []
 
+    def gate(title: str, level_hint: str = "") -> bool:
+        return title_gate(title, level_hint, any_rank=args.everyone)
+
     def store(job) -> None:
         stats["fetched"] += 1
-        if not job.title or not title_gate(job.title, job.level_hint, any_rank=args.everyone):
+        if not job.title or not gate(job.title, job.level_hint):
             return
         old = conn.execute("SELECT near FROM jobs WHERE source=? AND source_id=?", (job.source, job.source_id)).fetchone()
         if old and old["near"]:  # found near one of the user's places by an earlier search
@@ -87,23 +91,34 @@ def cmd_collect(args) -> int:
                 new_ids.append(conn.execute("SELECT id FROM jobs WHERE source=? AND source_id=?",
                                             (job.source, job.source_id)).fetchone()["id"])
 
-    if args.only in (None, "ats") and not args.company and not any(r in TRACKS for r in load_prefs().roles):
-        # the company boards are tech and business firms: for other jobs they only cost time
-        print("Bacheche aziendali saltate: sono aziende tech e business, i tuoi ruoli cercano altro.")
+    p = load_prefs()
+    roles = [r for r in p.roles if r in TRACKS] if p.roles else list(TRACKS)
+    if args.only in (None, "ats") and not args.company and not roles:
+        # the company boards are engineering, tech and business firms: for other jobs they only cost time
+        print("Bacheche aziendali saltate: sono aziende tecniche e business, i tuoi ruoli cercano altro.")
     elif args.only in (None, "ats"):
         companies = load_companies(args.companies)
         if args.company:
             companies = [c for c in companies if args.company.lower() in c.name.lower()]
         print(f"Bacheche aziendali: {len(companies)}")
-        with ThreadPoolExecutor(max_workers=6) as ex:
-            for c, jobs, err in ex.map(_fetch_board, companies):
+        countries = {*p.countries.first, p.countries.home, *(pl.country for pl in p.places)} - {""}
+        known: dict[str, dict] = {ats: {} for ats in SEARCHED}  # what the database has: not fetched again
+        for r in conn.execute(f"SELECT * FROM jobs WHERE source IN ({','.join('?' * len(SEARCHED))})", SEARCHED):
+            known[r["source"]][r["source_id"]] = db.row_to_job(r)
+
+        def fetch(c: Company):
+            return _fetch_board(c, gate, known, countries)
+
+        with ThreadPoolExecutor(max_workers=10) as ex:  # one request a second to each host, whatever the threads
+            for done in as_completed([ex.submit(fetch, c) for c in companies]):
+                c, jobs, err = done.result()
                 if err:
                     errors.append(f"{c.name} ({c.ats}/{c.token}): {err}")
                     print(f"  ! {c.name}: {err}")
                     continue
                 for job in jobs:
                     store(job)
-                if c.ats != "smartrecruiters":  # SR is searched, not read in full
+                if c.ats not in SEARCHED:
                     db.mark_closed(conn, c.ats, c.name, {j.source_id for j in jobs})
                 conn.commit()
 
@@ -132,8 +147,6 @@ def cmd_collect(args) -> int:
                 break
             db.set_meta(conn, meta_key, str((start + n) % len(queries)))
 
-    p = load_prefs()
-    roles = [r for r in p.roles if r in TRACKS]
     germany = "DE" in {*p.countries.first, p.countries.home, *(pl.country for pl in p.places)}
     if args.only in (None, "bundesagentur") and roles and germany and "bundesagentur" in search_yaml:
         print(f"Bundesagentur (Germania): ricerche per {len(roles)} ruoli")
@@ -142,9 +155,6 @@ def cmd_collect(args) -> int:
             row = conn.execute("SELECT description FROM jobs WHERE source=? AND source_id=?",
                                (bundesagentur.SOURCE, refnr)).fetchone()
             return row["description"] if row and row["description"] else ""
-
-        def gate(title: str, level_hint: str) -> bool:
-            return title_gate(title, level_hint, any_rank=args.everyone)
 
         try:
             for job in bundesagentur.run(search_yaml["bundesagentur"], roles, gate, stored):

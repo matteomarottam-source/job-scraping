@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from conftest import AI_PROFILE
 from jobhunt import prefs
 from jobhunt.jobs import cli, db
 from jobhunt.jobs.models import Job
@@ -41,7 +42,7 @@ def job(title, desc="", locs=("Berlin, Germany",), **kw):
                posted_at=kw.pop("posted_at", "2026-06-10"), **kw)
 
 
-@pytest.mark.parametrize("p", [prefs.Prefs(), FRIEND], ids=["default", "friend"])
+@pytest.mark.parametrize("p", [prefs.from_dict(AI_PROFILE), FRIEND], ids=["default", "friend"])
 @pytest.mark.parametrize("title, desc, locs", POSTINGS)
 def test_facts_through_json_give_the_same_score(p, title, desc, locs):
     """What the browser gets (facts as JSON) must score exactly like the local app does."""

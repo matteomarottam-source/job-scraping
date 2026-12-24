@@ -13,18 +13,39 @@ from dataclasses import asdict, dataclass, field
 from . import paths
 
 # Role tracks the scorer knows. The order in Prefs.roles is the priority: first = most points.
-TRACKS = {
-    "ai_eng": "AI e machine learning engineering",
-    "ai_product": "Prodotto e soluzioni AI",
-    "data": "Data science e analisi dati",
-    "product": "Prodotto, strategia e soluzioni",
-    "swe": "Sviluppo software",
-    "consulting": "Consulenza e strategia",
-    "engineering": "Ingegneria (meccanica, industriale, R&D…)",
-    "operations": "Operations, supply chain e progetti",
-    "finance": "Finanza e controllo",
+# They are grouped as the Settings page shows them; no group and no role is the "main" one.
+TRACK_GROUPS = {
+    "Ingegneria": {
+        "mechanical": "Ingegneria meccanica e dei veicoli",
+        "aerospace": "Ingegneria aerospaziale",
+        "biomedical": "Ingegneria biomedica e dispositivi medici",
+        "electronics": "Ingegneria elettronica ed elettrica",
+        "automation": "Automazione, robotica e meccatronica",
+        "chemical": "Ingegneria chimica, di processo e dei materiali",
+        "civil": "Ingegneria civile, edile e ambientale",
+        "energy": "Ingegneria energetica e impianti",
+        "industrial": "Ingegneria gestionale, produzione e qualità",
+        "engineering": "Ingegneria, qualsiasi ramo",
+    },
+    "Informatica e dati": {
+        "swe": "Sviluppo software",
+        "it_security": "Sistemi, reti e cybersecurity",
+        "data": "Data science e analisi dati",
+        "ai_eng": "AI e machine learning engineering",
+        "ai_product": "Prodotto e soluzioni AI",
+    },
+    "Business": {
+        "consulting": "Consulenza e strategia",
+        "product": "Prodotto, strategia e soluzioni",
+        "operations": "Operations, supply chain e progetti",
+        "finance": "Finanza e controllo",
+    },
 }
+TRACKS = {key: label for group in TRACK_GROUPS.values() for key, label in group.items()}
+# The single branches: someone who chose one of them also gets the titles that name none ("Graduate Engineer").
+BRANCHES = tuple(k for k in TRACK_GROUPS["Ingegneria"] if k != "engineering")
 RANK_POINTS = [40, 30, 22, 18, 12, 10, 8, 6, 5]
+NO_ROLE_POINTS = 20  # the user has not chosen any role yet: every role counts the same
 
 AGENTS = ("claude", "codex", "gemini")
 # internship: tirocinio; graduate: primo lavoro, neolaureati, junior; experienced: con esperienza.
@@ -51,9 +72,6 @@ LANGUAGES = {
 # Language of the CV, letter and answers /tailor writes. auto: Italian for a posting in Italian, else English.
 CV_LANGUAGES = {"auto": "come l'annuncio", "it": "italiano", "en": "inglese"}
 
-DEFAULT_SKILLS = ["python", "llm", "large language model", "pytorch", "scikit-learn", "sklearn", "sql", "rag",
-                  "retrieval", "langchain", "llamaindex", "claude", "openai", "agents", "evaluation", "prompt",
-                  "embeddings", "fine-tun", "transformers", "hugging face", "xgboost", "statistics", "pandas"]
 
 
 @dataclass
@@ -95,8 +113,8 @@ def visa_free(iso: str, home: str) -> bool:
 
 @dataclass
 class Sectors:
-    love: list[str] = field(default_factory=lambda: ["sports", "music", "film"])   # +10
-    like: list[str] = field(default_factory=lambda: ["gaming"])                     # +5
+    love: list[str] = field(default_factory=list)   # +6
+    like: list[str] = field(default_factory=list)   # +3
 
 
 @dataclass
@@ -107,7 +125,7 @@ class Search:
 @dataclass
 class Prefs:
     agent: str = "claude"
-    roles: list[str] = field(default_factory=lambda: ["ai_eng", "ai_product", "data", "product", "swe"])
+    roles: list[str] = field(default_factory=list)  # in order of priority; empty = not chosen yet, all the same
     custom_roles: list[CustomRole] = field(default_factory=list)
     levels: list[str] = field(default_factory=lambda: ["internship", "graduate"])
     experience_years: int = 0  # years of work in the field, against "3+ years of experience"
@@ -117,17 +135,32 @@ class Prefs:
     places: list[Place] = field(default_factory=list)   # set = only offers in these places (or remote)
     remote_ok: bool = True
     countries: Countries = field(default_factory=Countries)
-    languages: list[str] = field(default_factory=lambda: ["en", "it", "pt", "es"])
+    languages: list[str] = field(default_factory=lambda: ["en", "it"])
     cv_language: str = "auto"  # CV_LANGUAGES
     sectors: Sectors = field(default_factory=Sectors)
-    skills: list[str] = field(default_factory=lambda: list(DEFAULT_SKILLS))
+    skills: list[str] = field(default_factory=list)
     start_year: int = 2027
     duration_months: int = 6
     enrolled: bool = False     # still a student during the internship (then "must be enrolled" is fine)
     search: Search = field(default_factory=Search)
 
     def rank(self, track: str) -> int | None:
+        if not self.roles:
+            return 0 if track in TRACKS else None
         return self.roles.index(track) if track in self.roles else None
+
+    def best_role(self, candidates: list[str]) -> tuple[str, int] | None:
+        """The candidate role the user ranks highest, with its rank. An engineering title that names no
+        branch ("Graduate Engineer") is a candidate for whoever chose any branch, one step below it."""
+        ranked = [(r, i, t) for i, t in enumerate(candidates) if (r := self.rank(t)) is not None]
+        if ranked:
+            rank, _, track = min(ranked)
+            return track, rank
+        if "engineering" in candidates and not any(b in candidates for b in BRANCHES):
+            first = next((i for i, r in enumerate(self.roles) if r in BRANCHES), None)
+            if first is not None:
+                return "engineering", first + 1
+        return None
 
     def role_label(self, key: str) -> str:
         return TRACKS.get(key) or next((r.label for r in self.custom_roles if r.id == key), key)

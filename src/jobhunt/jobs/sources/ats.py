@@ -1,8 +1,8 @@
-"""Public job-board APIs of six ATS. No login, no keys: the same JSON (or RSS) the career pages load.
+"""Public job-board APIs of seven ATS (Workday has its own file). No login, no keys: the same JSON (or RSS) the career pages load.
 
-Each fetcher takes a Company and a `prefilter(title, level_hint) -> bool`. Only
-SmartRecruiters uses it (to avoid one detail request per posting); the others
-return the full board and filtering happens later in score.py.
+Each fetcher takes a Company and a `prefilter(title, level_hint) -> bool`. Only the boards that are
+searched (companies.SEARCHED) use it, to avoid one detail request per posting; the others return the
+full board and filtering happens later in score.py.
 """
 
 from __future__ import annotations
@@ -16,12 +16,15 @@ from ..companies import Company
 from ..http import FetchError, get_json, get_text
 from ..models import Job
 from ..text import html_to_text
+from . import workday
 
 Prefilter = Callable[[str, str], bool]
 
-DEFAULT_SR_QUERIES = ["intern", "internship", "graduate", "junior", "machine learning",
-                      "data scientist", "artificial intelligence", "AI engineer"]
+# Words for internships and first jobs of any kind, in the languages of the boards.
+DEFAULT_SR_QUERIES = ["intern", "internship", "graduate", "junior", "trainee", "stage", "praktikum", "werkstudent",
+                      "engineer", "data"]
 SR_MAX_PER_QUERY = 200
+SR_MAX_DETAILS = 80  # new descriptions per company and run: the rest next time (all the companies share one host)
 
 
 def _ms_to_date(ms) -> str:
@@ -120,7 +123,9 @@ def workable(c: Company, prefilter: Prefilter | None = None) -> Iterator[Job]:
         )
 
 
-def smartrecruiters(c: Company, prefilter: Prefilter | None = None) -> Iterator[Job]:
+def smartrecruiters(c: Company, prefilter: Prefilter | None = None, known: dict[str, Job] | None = None,
+                    countries: set[str] | None = None) -> Iterator[Job]:
+    """`known`: postings already in the database (not fetched again); `countries`: where to look."""
     base = f"https://api.smartrecruiters.com/v1/companies/{c.token}/postings"
     found: dict[str, dict] = {}
     for q in c.queries or DEFAULT_SR_QUERIES:
@@ -132,10 +137,21 @@ def smartrecruiters(c: Company, prefilter: Prefilter | None = None) -> Iterator[
             offset += 100
             if offset >= page.get("totalFound", 0):
                 break
+    details_left = SR_MAX_DETAILS
     for pid, p in found.items():
         level = (p.get("experienceLevel") or {}).get("id", "")
         if prefilter and not prefilter(p.get("name", ""), level):
             continue
+        iso = ((p.get("location") or {}).get("country") or "").upper()
+        if countries and iso and iso not in countries:
+            continue
+        if (old := (known or {}).get(pid)) and old.description:
+            old.title = p.get("name", "").strip() or old.title
+            yield old
+            continue
+        if details_left <= 0:
+            continue
+        details_left -= 1
         try:
             d = get_json(f"{base}/{pid}")
         except FetchError:
@@ -191,7 +207,7 @@ def teamtailor(c: Company, prefilter: Prefilter | None = None) -> Iterator[Job]:
 
 
 FETCHERS = {"greenhouse": greenhouse, "lever": lever, "ashby": ashby,
-            "workable": workable, "smartrecruiters": smartrecruiters, "teamtailor": teamtailor}
+            "workable": workable, "smartrecruiters": smartrecruiters, "teamtailor": teamtailor, "workday": workday.fetch}
 
 
 def probe(slug: str) -> list[tuple[str, str, int]]:

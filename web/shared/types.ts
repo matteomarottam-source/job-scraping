@@ -11,7 +11,13 @@ export type Status = (typeof STATUSES)[number]
 /** Statuses shown on the Candidature page, in order. */
 export const PIPELINE: Status[] = ['shortlisted', 'prepared', 'applied', 'interview', 'offer', 'rejected']
 
-export type Track = 'ai_eng' | 'ai_product' | 'data' | 'product' | 'swe' | 'consulting' | 'engineering' | 'operations' | 'finance'
+/** The ready-made roles by group, as Settings shows them (TRACK_GROUPS in src/jobhunt/prefs.py). */
+export const TRACK_GROUPS = [
+  { label: 'Ingegneria', tracks: ['mechanical', 'aerospace', 'biomedical', 'electronics', 'automation', 'chemical', 'civil', 'energy', 'industrial', 'engineering'] },
+  { label: 'Informatica e dati', tracks: ['swe', 'it_security', 'data', 'ai_eng', 'ai_product'] },
+  { label: 'Business', tracks: ['consulting', 'product', 'operations', 'finance'] },
+] as const
+export type Track = (typeof TRACK_GROUPS)[number]['tracks'][number]
 export type Level = 'internship' | 'graduate' | 'unknown'
 export type Tier = 'A' | 'B' | 'C' | 'IT' | '?'
 
