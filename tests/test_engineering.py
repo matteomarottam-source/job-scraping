@@ -5,7 +5,7 @@ import pytest
 from jobhunt import prefs
 from jobhunt.jobs.companies import Company
 from jobhunt.jobs.models import Job
-from jobhunt.jobs.score import assess, extract_facts, title_gate, tracks_of
+from jobhunt.jobs.score import assess, extract_facts, level_of, title_gate, tracks_of
 from jobhunt.jobs.sources import workday
 
 
@@ -61,6 +61,14 @@ def test_a_title_with_no_branch_is_read_from_the_posting():
     assert assess(web, prefs=mech).rejected and assess(web, prefs=wants("swe")).track == "swe"
 
 
+def test_engineers_in_name_only_are_left_out():
+    mech = wants("mechanical", "automation", "aerospace")
+    for title in ("Payments Engineer", "Value Engineer"):
+        assert assess(job(title, "You talk to customers about their business processes."), prefs=mech).rejected
+    assert "automation" not in tracks_of("Finance Intern, AI & Automation")
+    assert "aerospace" not in tracks_of("Associate Consultant - Orbit Program")
+
+
 def test_a_research_engineer_in_composites_is_not_an_ai_job():
     assert "ai_eng" not in tracks_of("Research Engineer, Composite Materials")
     assert tracks_of("Research Engineer")[0] == "ai_eng"
@@ -73,6 +81,10 @@ def test_no_profession_is_the_default():
     scores = {assess(job(t, "Six months."), prefs=p).score for t in
               ("Mechanical Engineering Intern", "Civil Engineering Intern", "AI Engineer Intern", "Finance Intern")}
     assert len(scores) == 1 and scores.pop() < 85
+
+
+def test_a_senior_associate_is_not_a_first_job():
+    assert level_of("Senior Biotech Associate") == "unknown" and level_of("Associate Engineer") == "graduate"
 
 
 def test_skills_are_whole_words():

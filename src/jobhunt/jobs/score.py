@@ -104,7 +104,7 @@ BRANCH_TITLES = {
         r"raumfahrt\w*|luftfahrt\w*|ruimtevaart\w*|aircraft|airframe|avioni\w*|aerodynami\w*|spacecraft|satellit\w*|"
         r"space (systems?|engineer\w*|missions?|segment|flight|operations|vehicles?)|propulsion|gnc|"
         r"guidance,? navigation|flight (dynamics|controls?|test\w*|physics|mechanics|software|systems?|operations)|"
-        r"rockets?|launch (vehicles?|systems?)|orbit\w*|uav|uas|drones?|flugzeug\w*|triebwerk\w*|helicopters?|aviation)\b", I),
+        r"rockets?|launch (vehicles?|systems?)|orbital|uav|uas|drones?|flugzeug\w*|triebwerk\w*|helicopters?|aviation)\b", I),
     "biomedical": re.compile(
         r"\b(biomedi\w*|biom[ée]dic\w*|bio-?engineer\w*|bioingegner\w*|biomechani\w*|biomaterial\w*|bioprocess\w*|"
         r"bioinformati\w*|biotech\w*|medical (devices?|engineer\w*|physics|imaging|technology|software|robotics)|"
@@ -127,7 +127,7 @@ BRANCH_TITLES = {
         r"motion control|autonomous (systems?|driving|vehicles?))\b", I),
     "chemical": re.compile(
         r"\b(chemical|chemi(cals|stry|st)|chemie\w*|chemisch\w*|chimic[aoi]|chimi(e|que|ste)|qu[íi]mic[ao]|"
-        r"process (engineer\w*|development|safety|technolog\w*|design|chemist\w*)|verfahrenstechnik\w*|"
+        r"(?<!business )(?<!data & )process (engineer\w*|development|safety|technolog\w*|design|chemist\w*)|verfahrenstechnik\w*|"
         r"prozessingenieur\w*|proc[ée]d[ée]s|procestechnolog\w*|ingegner\w* di processo|"
         r"materials? (scien\w*|engineer\w*|testing|develop\w*|research|technolog\w*|characteri\w*)|werkstoff\w*|"
         r"scienza dei materiali|mat[ée]riaux|metallurg\w*|m[ée]tallurg\w*|polymer\w*|coatings?|batter(y|ies)|batterie\w*|"
@@ -162,6 +162,8 @@ ENGINEER_TITLE = re.compile(
 _NOT_ENGINEER = re.compile(
     r"\b(legal|gtm|go-to-market|growth|prompt|support|sales|pre-?sales|customer( success)?|marketing|revenue|content|"
     r"community|partner|deployment|onboarding|site reliability) engineer\w*|\bengineering manager\b", I)
+# Office jobs that only mention a branch's word ("Finance Intern, AI & Automation").
+_OFFICE = re.compile(r"\b(finance|accounting|hr|human resources|talent|recruit\w*|marketing|legal|vertrieb\w*|sales|payroll|tax)\b", I)
 # Words that make a title with a branch in it a job for engineers even without "engineer" ("CAD Designer").
 _TECH_ROLE = re.compile(
     r"\b(design(er)?|develop(er|ment)|research\w*|scientist|analyst|specialist|associate|consultant|project\w*|"
@@ -371,10 +373,15 @@ class Assessment:
     sector: str = ""      # industry, one of sectors.SECTORS
 
 
+_SENIOR_ASSOCIATE = re.compile(r"\b(senior|sr\.?)\s+([\w/&-]+\s+){0,2}associate\b", I)
+
+
 def level_of(title: str, level_hint: str = "") -> str:
     hint = level_hint.lower()
     if LEVEL_INTERN.search(title) or hint in ("internship", "intern"):
         return "internship"
+    if _SENIOR_ASSOCIATE.search(title):
+        return "unknown"
     if LEVEL_GRAD.search(title) or hint in ("entry_level", "entry level", "graduate"):
         return "graduate"
     return "unknown"
@@ -390,7 +397,7 @@ def _is_ai(title: str) -> bool:
 def branches_of(title: str, junior: bool | None = None) -> list[str]:
     """Engineering branches a title names. The word of a branch is not enough: "Energy Trader" is not an
     engineer, so the title also has to say engineer, or a technical job, or be an internship/first job."""
-    if _TRADE.search(title):
+    if _TRADE.search(title) or (_OFFICE.search(title) and not ENGINEER_TITLE.search(title)):
         return []
     if junior is None:
         junior = level_of(title) != "unknown"
@@ -412,7 +419,7 @@ def branches_in_text(description: str) -> list[str]:
 
 
 def _is_software(description: str) -> bool:
-    return len({m.group(1).lower() for m in _SOFTWARE_DESC.finditer(description)}) >= 4
+    return len({m.group(1).lower() for m in _SOFTWARE_DESC.finditer(description)}) >= 3
 
 
 def track_of(title: str, description: str = "") -> str:
@@ -443,7 +450,9 @@ def tracks_of(title: str, description: str = "") -> list[str]:
         in_text = branches_in_text(description)
         if not in_text and _is_software(description):
             found.append("swe")
-        else:
+        elif in_text or not description.strip() or level_of(title) != "unknown":
+            # with no branch in sight only a first job is for any engineer ("Graduate Engineer"),
+            # not every "Value Engineer" or "Payments Engineer"
             found += [*in_text, "engineering"]
     return list(dict.fromkeys(found))
 
