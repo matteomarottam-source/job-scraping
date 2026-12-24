@@ -4,6 +4,8 @@
 // so a rule changed on one side only makes a test fail.
 // Field names stay snake_case, as in index.json and settings.json.
 
+import { TRACK_GROUPS } from './types.ts'
+
 export type Level = 'internship' | 'graduate' | 'unknown'
 export type Tier = 'A' | 'B' | 'C' | 'IT' | '?'
 
@@ -98,6 +100,7 @@ export interface Assessment {
 
 export const MIN_KEEP = 30
 export const RANK_POINTS = [40, 30, 22, 18, 12, 10, 8, 6, 5]
+const NO_ROLE_POINTS = 20 // the user has not chosen any role yet: every role counts the same
 
 const TIER_ORDER: Record<Tier, number> = { A: 0, IT: 1, B: 2, C: 3, '?': 4 }
 
@@ -157,7 +160,8 @@ const POSTING_LANG_IT: Record<string, string> = {
 const HOME_LANG: Record<string, string> = {
   IT: 'it', DE: 'de', AT: 'de', FR: 'fr', ES: 'es', PT: 'pt', NL: 'nl', SE: 'sv', GB: 'en', IE: 'en', US: 'en',
 }
-const TRACK_KEYS = new Set(['ai_eng', 'ai_product', 'data', 'product', 'swe', 'consulting', 'engineering', 'operations', 'finance'])
+const BRANCHES: string[] = TRACK_GROUPS[0].tracks.filter((t) => t !== 'engineering')
+const TRACK_KEYS = new Set<string>(TRACK_GROUPS.flatMap((g) => g.tracks))
 const CONTRACT_IT: Record<string, string> = {
   permanent: 'tempo indeterminato', fixed_term: 'tempo determinato', freelance: 'libera professione',
   apprenticeship: 'apprendistato',
@@ -253,17 +257,33 @@ export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+/** The candidate role the user ranks highest, with its rank (Prefs.best_role in prefs.py). An engineering
+ * title that names no branch ("Graduate Engineer") is a candidate for whoever chose any branch, one
+ * step below it. */
+export function bestRole(candidates: string[], roles: string[]): [string, number] | null {
+  if (!roles.length) {
+    const t = candidates.find((x) => TRACK_KEYS.has(x))
+    return t === undefined ? null : [t, 0]
+  }
+  let best: [string, number] | null = null
+  for (const t of candidates) {
+    const r = roles.indexOf(t)
+    if (r >= 0 && (best === null || r < best[1])) best = [t, r]
+  }
+  if (!best && candidates.includes('engineering') && !candidates.some((t) => BRANCHES.includes(t))) {
+    const first = roles.findIndex((r) => BRANCHES.includes(r))
+    if (first >= 0) return ['engineering', first + 1]
+  }
+  return best
+}
+
 /** One user's score for a posting, from its facts. `today` is YYYY-MM-DD (default: local today). */
 export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()): Assessment {
   const tier = bestTier(f.countries, f.europe, p)
 
-  // The candidate track the user ranks highest; none of them wanted -> rank null.
-  let track = f.track
-  let rank: number | null = null
-  for (const t of [...f.tracks, ...customMatches(f.title, p)]) {
-    const r = p.roles.indexOf(t)
-    if (r >= 0 && (rank === null || r < rank)) [rank, track] = [r, t]
-  }
+  // None of the candidate roles wanted -> rank null.
+  const best = bestRole([...f.tracks, ...customMatches(f.title, p)], p.roles)
+  const [track, rank] = best ?? [f.track, null]
 
   let level = f.level
   const a: Assessment = {
@@ -316,7 +336,7 @@ export function scoreFacts(f: Facts, p: ScorePrefs, today: string = localToday()
     cap(CAP_LEVEL_UNKNOWN, 'non dice che è per junior o neolaureati')
   }
 
-  const points = RANK_POINTS[Math.min(rank, RANK_POINTS.length - 1)]
+  const points = p.roles.length ? RANK_POINTS[Math.min(rank, RANK_POINTS.length - 1)] : NO_ROLE_POINTS
   const roleName = TRACK_KEYS.has(track) ? track : (p.custom_roles.find((r) => r.id === track)?.label ?? track)
   add(points, `+${points} ruolo ${roleName}`)
 

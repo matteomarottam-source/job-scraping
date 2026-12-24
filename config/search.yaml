@@ -10,23 +10,73 @@ jobspy:
   # collection of jobhunt web all of them, one role after the other. Used when the user wrote no
   # searches of their own (Settings); their own roles (custom_roles) search their names.
   roles:
+    mechanical: [mechanical engineering intern, junior mechanical engineer, automotive engineering intern, CAD design engineer graduate]
+    aerospace: [aerospace engineering intern, aerospace graduate program, space systems intern, junior aerospace engineer]
+    biomedical: [biomedical engineering intern, medical device engineer graduate, clinical engineering intern, regulatory affairs intern]
+    electronics: [electronics engineering intern, electrical engineer graduate, embedded hardware intern, junior electronics engineer]
+    automation: [robotics engineering intern, automation engineer graduate, mechatronics intern, controls engineer junior]
+    chemical: [chemical engineering intern, process engineer graduate, materials engineering intern, battery engineer intern]
+    civil: [civil engineering intern, graduate civil engineer, structural engineer junior, environmental engineering intern]
+    energy: [energy engineering intern, renewable energy graduate, power systems intern, junior energy engineer]
+    industrial: [industrial engineering intern, manufacturing engineer graduate, quality engineering intern, production engineer junior]
+    engineering: [engineering intern, engineering graduate program, R&D engineering intern, graduate engineer]
+    swe: [software engineer intern, junior software engineer, software engineering graduate]
+    it_security: [cybersecurity intern, network engineer graduate, junior security analyst, IT graduate program]
+    data: [data science intern, data analyst intern, junior data analyst]
     ai_eng: [AI engineer intern, machine learning intern, LLM intern, junior machine learning engineer]
     ai_product: [AI product intern, AI solutions engineer graduate, AI graduate program]
-    data: [data science intern, data analyst intern, junior data analyst]
-    product: [product manager intern, associate product manager, product graduate program]
-    swe: [software engineer intern, junior software engineer, software engineering graduate]
     consulting: [consulting intern, junior consultant, strategy consulting graduate]
-    engineering: [mechanical engineering intern, engineering graduate program, junior process engineer,
-                  R&D engineering intern, industrial engineering intern]
+    product: [product manager intern, associate product manager, product graduate program]
     operations: [supply chain intern, operations graduate program, procurement intern, junior project manager]
     finance: [finance intern, financial analyst graduate, controlling intern, audit graduate]
-  # Searches when no role has any (kept for configs written before `roles`).
-  terms:
-    - AI engineer intern
-    - machine learning intern
-    - data science intern
+  # In these countries most postings are in the local language: these searches go first, then the
+  # English ones above. Germany has its own source below.
+  local_roles:
+    IT:
+      mechanical: [stage ingegneria meccanica, ingegnere meccanico junior]
+      aerospace: [stage ingegneria aerospaziale, ingegnere aerospaziale neolaureato]
+      biomedical: [stage ingegneria biomedica, ingegnere biomedico neolaureato]
+      electronics: [stage ingegneria elettronica, ingegnere elettrico junior]
+      automation: [stage automazione robotica, ingegnere automazione junior]
+      chemical: [stage ingegneria chimica, ingegnere di processo junior]
+      civil: [stage ingegneria civile, ingegnere civile neolaureato]
+      energy: [stage ingegneria energetica, ingegnere energetico junior]
+      industrial: [stage ingegneria gestionale, ingegnere qualità junior]
+      engineering: [stage ingegneria, neolaureato ingegneria]
+      swe: [stage sviluppatore software, programmatore junior]
+      it_security: [stage cybersecurity, sistemista junior]
+      data: [stage data analyst, data analyst neolaureato]
+      ai_eng: [stage intelligenza artificiale, AI engineer junior]
+      ai_product: [stage AI innovation]
+      consulting: [stage consulenza, consulente junior]
+      product: [stage product management]
+      operations: [stage supply chain, stage logistica]
+      finance: [stage controllo di gestione, stage amministrazione finanza]
+    FR:
+      mechanical: [stage ingénieur mécanique]
+      aerospace: [stage ingénieur aéronautique]
+      biomedical: [stage ingénieur biomédical]
+      electronics: [stage ingénieur électronique]
+      automation: [stage robotique automatisme]
+      chemical: [stage génie des procédés]
+      civil: [stage génie civil]
+      energy: [stage ingénieur énergie]
+      industrial: [stage génie industriel]
+      engineering: [stage ingénieur]
+    ES:
+      mechanical: [prácticas ingeniería mecánica]
+      aerospace: [prácticas ingeniería aeroespacial]
+      biomedical: [prácticas ingeniería biomédica]
+      electronics: [prácticas ingeniería electrónica]
+      automation: [prácticas automatización robótica]
+      chemical: [prácticas ingeniería química]
+      civil: [prácticas ingeniería civil]
+      energy: [prácticas energías renovables]
+      industrial: [prácticas ingeniería industrial]
+      engineering: [prácticas ingeniería]
   locations:                # priority: EU, Switzerland, Nordics, Portugal; UK after
     - {location: Germany, country_indeed: germany}
+    - {location: Italy, country_indeed: italy}
     - {location: Netherlands, country_indeed: netherlands}
     - {location: Switzerland, country_indeed: switzerland}
     - {location: France, country_indeed: france}
@@ -49,24 +99,24 @@ jobspy:
     locations:
       - {location: Europe}
     sports:
+      - sports technology intern
+      - motorsport engineering intern
       - sports data scientist
+      - sports engineering intern
       - football data analyst
       - sports analytics intern
-      - football data science
-      - sports machine learning
-      - sports technology intern
     music:
+      - music technology intern
+      - audio engineering intern
+      - acoustics engineer graduate
       - music data scientist
-      - music machine learning
-      - music AI
       - audio machine learning intern
-      - music streaming data analyst
     film:
+      - broadcast engineering intern
+      - media technology intern
       - media data science intern
-      - film AI
-      - video generation machine learning
       - streaming data scientist
-      - entertainment data analyst
+      - film production intern
 
 # Jobsuche della Bundesagentur für Arbeit: tutte le offerte pubblicate in Germania, di ogni settore.
 # Per ogni ruolo, ricerche in tedesco: `praktikum` cerca tirocini, trainee e Werkstudent;
@@ -75,29 +125,59 @@ jobspy:
 bundesagentur:
   days: 14                  # pubblicati negli ultimi 14 giorni
   per_query: 50
-  max_details: 400
+  max_details: 600
   roles:
+    mechanical:
+      praktikum: [Maschinenbau, Konstruktion, Fahrzeugtechnik]
+      einstieg: [Absolvent Maschinenbau, Junior Konstrukteur, Junior Entwicklungsingenieur]
+    aerospace:
+      praktikum: [Luft- und Raumfahrttechnik, Raumfahrt]
+      einstieg: [Absolvent Luft- und Raumfahrttechnik, Junior Ingenieur Luftfahrt]
+    biomedical:
+      praktikum: [Medizintechnik, Biomedizinische Technik]
+      einstieg: [Absolvent Medizintechnik, Junior Regulatory Affairs]
+    electronics:
+      praktikum: [Elektrotechnik, Elektronik, Embedded Systems]
+      einstieg: [Absolvent Elektrotechnik, Junior Elektroingenieur]
+    automation:
+      praktikum: [Automatisierungstechnik, Robotik, Mechatronik]
+      einstieg: [Junior Automatisierungsingenieur, Absolvent Mechatronik]
+    chemical:
+      praktikum: [Verfahrenstechnik, Werkstofftechnik, Chemieingenieurwesen]
+      einstieg: [Absolvent Verfahrenstechnik, Junior Prozessingenieur]
+    civil:
+      praktikum: [Bauingenieurwesen, Umwelttechnik]
+      einstieg: [Absolvent Bauingenieur, Junior Bauleiter]
+    energy:
+      praktikum: [Energietechnik, Erneuerbare Energien]
+      einstieg: [Absolvent Energietechnik, Junior Projektingenieur Energie]
+    industrial:
+      praktikum: [Wirtschaftsingenieurwesen, Produktion, Qualitätsmanagement]
+      einstieg: [Absolvent Wirtschaftsingenieurwesen, Junior Qualitätsingenieur]
+    engineering:
+      praktikum: [Ingenieurwesen, Forschung und Entwicklung]
+      einstieg: [Berufseinsteiger Ingenieur, Trainee Ingenieur]
+    swe:
+      praktikum: [Softwareentwicklung, Informatik]
+      einstieg: [Junior Softwareentwickler]
+    it_security:
+      praktikum: [IT-Security, IT-Infrastruktur]
+      einstieg: [Junior IT-Security, Trainee IT]
+    data:
+      praktikum: [Data Science, Data Analytics]
+      einstieg: [Junior Data Analyst, Junior Data Scientist]
     ai_eng:
       praktikum: [Künstliche Intelligenz, Machine Learning]
       einstieg: [Junior Machine Learning Engineer, Absolvent Künstliche Intelligenz]
     ai_product:
       praktikum: [KI Produktmanagement]
       einstieg: [Junior AI Consultant]
-    data:
-      praktikum: [Data Science, Data Analytics]
-      einstieg: [Junior Data Analyst, Junior Data Scientist]
-    product:
-      praktikum: [Produktmanagement]
-      einstieg: [Junior Produktmanager]
-    swe:
-      praktikum: [Softwareentwicklung]
-      einstieg: [Junior Softwareentwickler]
     consulting:
       praktikum: [Consulting, Unternehmensberatung, Strategieberatung]
       einstieg: [Junior Consultant, Trainee Consulting]
-    engineering:
-      praktikum: [Maschinenbau, Elektrotechnik, Verfahrenstechnik, Wirtschaftsingenieurwesen, Luft- und Raumfahrttechnik]
-      einstieg: [Berufseinsteiger Ingenieur, Absolvent Ingenieur, Junior Ingenieur, Trainee Ingenieur]
+    product:
+      praktikum: [Produktmanagement]
+      einstieg: [Junior Produktmanager]
     operations:
       praktikum: [Supply Chain, Einkauf, Logistik, Projektmanagement]
       einstieg: [Trainee Supply Chain, Junior Projektmanager, Junior Einkäufer]
@@ -105,9 +185,11 @@ bundesagentur:
       praktikum: [Controlling, Rechnungswesen, Wirtschaftsprüfung, Finance]
       einstieg: [Junior Controller, Trainee Finance, Junior Consultant Audit]
 
-# Annunci trovati con una ricerca (LinkedIn, Indeed, Bundesagentur), non leggendo la bacheca
+# Annunci trovati con una ricerca (LinkedIn, Indeed, Bundesagentur, Workday, SmartRecruiters), non leggendo la bacheca
 # intera di un'azienda: nessuno ci dice quando chiudono. Si considerano chiusi quando nessuna
 # ricerca li ritrova da tanti giorni.
 close_unseen_days:
   jobspy: 45
   bundesagentur: 30
+  workday: 21
+  smartrecruiters: 21

@@ -199,7 +199,7 @@ export function HomePage() {
   )
 }
 
-/** The best new offers in sport, music and cinema, which would otherwise drown among the AI labs. */
+/** The best new offers in the sectors the user loves, which would otherwise drown among the others. */
 function PassionOffers() {
   const { data } = useJobs({ status: 'new', sector: 'passioni', limit: 3 })
   const passions = usePassions()

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from jobhunt import prefs
 from jobhunt.jobs.score import Facts, extract_facts, score_facts
+from conftest import AI_PROFILE
 from test_webexport import FRIEND, POSTINGS, job
 
 CASES = Path(__file__).parent / "fixtures" / "score_cases.json"
@@ -23,7 +24,8 @@ SCORE_KEYS = ("roles", "custom_roles", "levels", "experience_years", "contracts"
               "remote_ok", "countries", "languages", "sectors", "skills", "start_year", "duration_months", "enrolled")
 
 PREFS = {
-    "default": prefs.Prefs(),
+    "default": prefs.from_dict(AI_PROFILE),
+    "nobody": prefs.Prefs(),  # no role chosen yet
     "friend": FRIEND,
     # Only internships, home outside Italy, English only, ranks reaching past the first two.
     "narrow": prefs.from_dict({
@@ -34,11 +36,12 @@ PREFS = {
     }),
     # Going abroad: a few favourites, the USA and Japan too (they need a visa).
     "abroad": prefs.from_dict({
+        **AI_PROFILE,
         "countries": {"first": [*prefs.EU_EEA_CH, "US", "JP"], "favorites": ["DE", "US"], "home": "IT"},
         "levels": ["internship", "graduate"], "start_year": 2027,
     }),
     # No home country, Switzerland as tier B.
-    "homeless": prefs.from_dict({"countries": {"first": ["ES"], "also": ["CH"], "home": ""}}),
+    "homeless": prefs.from_dict({**AI_PROFILE, "countries": {"first": ["ES"], "also": ["CH"], "home": ""}}),
     # Not an engineer: a nurse near Ragusa or in Turin, Italian only, with experience, no night shifts.
     "nurse": prefs.from_dict({
         "custom_roles": [

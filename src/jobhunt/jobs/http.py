@@ -37,13 +37,13 @@ def _throttle(host: str) -> None:
 
 
 def _get(url: str, params: dict | None, timeout: float, retries: int, accept: str,
-         headers: dict | None = None) -> bytes:
+         headers: dict | None = None, body: bytes | None = None) -> bytes:
     if params:
         url = f"{url}?{urllib.parse.urlencode(params)}"
     host = urllib.parse.urlsplit(url).netloc
     for attempt in range(retries + 1):
         _throttle(host)
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})})
+        req = urllib.request.Request(url, data=body, headers={"User-Agent": USER_AGENT, "Accept": accept, **(headers or {})})
         try:
             with urllib.request.urlopen(req, timeout=timeout, context=_SSL) as resp:
                 return resp.read()
@@ -60,6 +60,16 @@ def _get(url: str, params: dict | None, timeout: float, retries: int, accept: st
                 continue
             raise FetchError(url, None, type(e).__name__) from None
     raise FetchError(url)
+
+
+def post_json(url: str, payload: dict, timeout: float = 30, retries: int = 3):
+    """A search that some boards only take as POST. It changes nothing on their side."""
+    raw = _get(url, None, timeout, retries, "application/json", {"Content-Type": "application/json"},
+               json.dumps(payload).encode())
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise FetchError(url, None, "not JSON") from None
 
 
 def get_json(url: str, params: dict | None = None, timeout: float = 30, retries: int = 3,

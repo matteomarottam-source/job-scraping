@@ -19,7 +19,7 @@ import { splitSections } from './sections.ts'
 import { TaskRunner, publicTask, type Task } from './tasks.ts'
 import { explainFailure } from '../shared/failure.ts'
 
-const DEFAULT_PASSIONS = ['sports', 'music', 'film']
+const DEFAULT_PASSIONS: string[] = []
 const CV_TYPES = /\.(pdf|tex|txt|md)$/i
 const MAX_CV_BYTES = 10 * 1024 * 1024
 /** The names the app answers to: jobhunt.localhost is what the browser shows (any *.localhost is this machine). */

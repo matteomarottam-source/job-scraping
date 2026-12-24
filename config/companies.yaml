@@ -164,5 +164,111 @@ companies:
   - {name: "Gameloft", ats: teamtailor, token: gameloft, category: gaming, hq: FR}  # 25 annunci
   - {name: "Embark Studios", ats: teamtailor, token: embarkstudios, category: gaming, hq: SE}  # 5 annunci
 
+  # ===== Bacheche Workday (site = nome del sito carriere nell'indirizzo). Verificate il 2026-12-24.
+  # Il lettore controlla il robots.txt a ogni raccolta. Esclusi perché lo vietano: Thales, ABB, Caterpillar,
+  # Thermo Fisher, bp, Mars, Xylem.
+
+  # --- Medicale e farmaceutico ---
+  - {name: "Philips", ats: workday, token: "philips", region: wd3, site: jobs-and-careers, category: medtech, hq: NL}
+  - {name: "Medtronic", ats: workday, token: "medtronic", region: wd1, site: MedtronicCareers, category: medtech, hq: IE}
+  - {name: "Stryker", ats: workday, token: "stryker", region: wd1, site: StrykerCareers, category: medtech, hq: US}
+  - {name: "GE HealthCare", ats: workday, token: "gehc", region: wd5, site: GEHC_ExternalSite, category: medtech, hq: US}
+  - {name: "Johnson & Johnson", ats: workday, token: "jj", region: wd5, site: JJ, category: medtech, hq: US}
+  - {name: "Abbott", ats: workday, token: "abbott", region: wd5, site: abbottcareers, category: medtech, hq: US}
+  - {name: "Edwards Lifesciences", ats: workday, token: "edwards", region: wd5, site: EdwardsCareers, category: medtech, hq: US}
+  - {name: "Smith+Nephew", ats: workday, token: "smithnephew", region: wd5, site: External, category: medtech, hq: GB}
+  - {name: "Alcon", ats: workday, token: "alcon", region: wd5, site: careers_alcon, category: medtech, hq: CH}
+  - {name: "Baxter", ats: workday, token: "baxter", region: wd1, site: baxter, category: medtech, hq: US}
+  - {name: "ResMed", ats: workday, token: "resmed", region: wd3, site: ResMed_External_Careers, category: medtech, hq: US}
+  - {name: "Convatec", ats: workday, token: "convatec", region: wd1, site: Convatec, category: medtech, hq: GB}
+  - {name: "Illumina", ats: workday, token: "illumina", region: wd1, site: illumina-careers, category: medtech, hq: US}
+  - {name: "Danaher", ats: workday, token: "danaher", region: wd1, site: DanaherJobs, category: medtech, hq: US}
+  - {name: "Roche", ats: workday, token: "roche", region: wd3, site: roche-ext, category: medtech, hq: CH}
+  - {name: "Novartis", ats: workday, token: "novartis", region: wd3, site: Novartis_Careers, category: medtech, hq: CH}
+  - {name: "Sanofi", ats: workday, token: "sanofi", region: wd3, site: SanofiCareers, category: medtech, hq: FR}
+  - {name: "AstraZeneca", ats: workday, token: "astrazeneca", region: wd3, site: Careers, category: medtech, hq: GB}
+  - {name: "GSK", ats: workday, token: "gsk", region: wd5, site: GSKCareers, category: medtech, hq: GB}
+  - {name: "Pfizer", ats: workday, token: "pfizer", region: wd1, site: PfizerCareers, category: medtech, hq: US}
+  - {name: "Lonza", ats: workday, token: "lonza", region: wd3, site: Lonza_Careers, category: medtech, hq: CH}
+  - {name: "CSL", ats: workday, token: "csl", region: wd1, site: CSL_External, category: medtech, hq: AU}
+
+  # --- Aerospazio e difesa (grandi gruppi) ---
+  - {name: "Airbus", ats: workday, token: "ag", region: wd3, site: Airbus, category: aerospace, hq: FR}
+  - {name: "Rolls-Royce", ats: workday, token: "rollsroyce", region: wd3, site: professional, category: aerospace, hq: GB}
+  - {name: "GE Aerospace", ats: workday, token: "geaerospace", region: wd5, site: GE_ExternalSite, category: aerospace, hq: US}
+  - {name: "RTX (Collins, Pratt & Whitney)", ats: workday, token: "globalhr", region: wd5, site: REC_RTX_Ext_Gateway, category: aerospace, hq: US}
+  - {name: "Boeing", ats: workday, token: "boeing", region: wd1, site: EXTERNAL_CAREERS, category: aerospace, hq: US}
+  - {name: "Moog", ats: workday, token: "moog", region: wd5, site: MOOG_External_Career_Site, category: aerospace, hq: US}
+  - {name: "Teledyne FLIR", ats: workday, token: "flir", region: wd1, site: flircareers, category: aerospace, hq: US}
+
+  # --- Auto e mobilità ---
+  - {name: "Valeo", ats: workday, token: "valeo", region: wd3, site: valeo_jobs, category: mobility, hq: FR}
+  - {name: "Michelin", ats: workday, token: "michelinhr", region: wd3, site: Michelin, category: mobility, hq: FR}
+  - {name: "Magna", ats: workday, token: "magna", region: wd3, site: Magna, category: mobility, hq: CA}
+  - {name: "BorgWarner", ats: workday, token: "borgwarner", region: wd5, site: BorgWarner_Careers, category: mobility, hq: US}
+  - {name: "Aptiv", ats: workday, token: "aptiv", region: wd5, site: APTIV_CAREERS, category: mobility, hq: IE}
+  - {name: "Goodyear", ats: workday, token: "goodyear", region: wd1, site: GoodyearCareers, category: mobility, hq: US}
+
+  # --- Industria, macchine e materiali ---
+  - {name: "Hitachi", ats: workday, token: "hitachi", region: wd1, site: hitachi, category: industry, hq: JP}
+  - {name: "KONE", ats: workday, token: "kone", region: wd3, site: Careers, category: industry, hq: FI}
+  - {name: "Johnson Controls", ats: workday, token: "jci", region: wd5, site: JCI, category: industry, hq: IE}
+  - {name: "Carrier", ats: workday, token: "carrier", region: wd5, site: jobs, category: industry, hq: US}
+  - {name: "3M", ats: workday, token: "3m", region: wd1, site: Search, category: industry, hq: US}
+  - {name: "Allegion", ats: workday, token: "allegion", region: wd5, site: careers, category: industry, hq: IE}
+  - {name: "Air Liquide", ats: workday, token: "airliquidehr", region: wd3, site: AirLiquideExternalCareer, category: industry, hq: FR}
+  - {name: "Dow", ats: workday, token: "dow", region: wd1, site: ExternalCareers, category: industry, hq: US}
+  - {name: "DuPont", ats: workday, token: "dupont", region: wd5, site: Jobs, category: industry, hq: US}
+  - {name: "Weir", ats: workday, token: "weir", region: wd3, site: Weir_External_Careers, category: industry, hq: GB}
+
+  # --- Elettronica e semiconduttori ---
+  - {name: "Analog Devices", ats: workday, token: "analogdevices", region: wd1, site: External, category: industry, hq: US}
+  - {name: "Applied Materials", ats: workday, token: "amat", region: wd1, site: External, category: industry, hq: US}
+  - {name: "Intel", ats: workday, token: "intel", region: wd1, site: External, category: industry, hq: US}
+  - {name: "KLA", ats: workday, token: "kla", region: wd1, site: Search, category: industry, hq: US}
+  - {name: "Marvell", ats: workday, token: "marvell", region: wd1, site: MarvellCareers, category: industry, hq: US}
+  - {name: "Micron", ats: workday, token: "micron", region: wd1, site: External, category: industry, hq: US}
+  - {name: "Cadence", ats: workday, token: "cadence", region: wd1, site: External_Careers, category: industry, hq: US}
+
+  # --- Energia ---
+  - {name: "GE Vernova", ats: workday, token: "gevernova", region: wd5, site: Vernova_ExternalSite, category: energy, hq: US}
+  - {name: "Baker Hughes", ats: workday, token: "bakerhughes", region: wd5, site: BakerHughes, category: energy, hq: US}
+  - {name: "Shell", ats: workday, token: "shell", region: wd3, site: ShellCareers, category: energy, hq: GB}
+
+  # --- Consulenza, progettazione e servizi ---
+  - {name: "Accenture", ats: workday, token: "accenture", region: wd103, site: AccentureCareers, category: consulting, hq: IE}
+  - {name: "PwC (studenti e neolaureati)", ats: workday, token: "pwc", region: wd3, site: Global_Campus_Careers, category: consulting, hq: GB}
+  - {name: "KBR", ats: workday, token: "kbr", region: wd5, site: KBR_Careers, category: consulting, hq: US}
+
+  # --- Altre grandi aziende ---
+  - {name: "Unilever", ats: workday, token: "unilever", region: wd3, site: Unilever_Experienced_Professionals, category: corporate, hq: GB}
+  - {name: "Unilever (neolaureati)", ats: workday, token: "unilever", region: wd3, site: Unilever_Early_Careers, category: corporate, hq: GB}
+  - {name: "Maersk", ats: workday, token: "maersk", region: wd3, site: Maersk_Careers, category: corporate, hq: DK}
+  - {name: "PTC", ats: workday, token: "ptc", region: wd1, site: PTC, category: corporate, hq: US}
+  - {name: "Trimble", ats: workday, token: "trimble", region: wd1, site: TrimbleCareers, category: corporate, hq: US}
+  - {name: "CrowdStrike", ats: workday, token: "crowdstrike", region: wd5, site: crowdstrikecareers, category: corporate, hq: US}
+
+  # --- Ingegneria: progettazione, consulenza tecnica, prove ---
+  - {name: "ALTEN", ats: smartrecruiters, token: "alten", category: engineering, hq: FR}
+  - {name: "Assystem", ats: smartrecruiters, token: "assystem", category: engineering, hq: FR}
+  - {name: "Artelia", ats: smartrecruiters, token: "artelia", category: engineering, hq: FR}
+  - {name: "SGS", ats: smartrecruiters, token: "sgs", category: engineering, hq: CH}
+  - {name: "Eurofins", ats: smartrecruiters, token: "eurofins", category: medtech, hq: LU}
+
+  # --- Ingegneria: auto, treni, robot, energia, spazio ---
+  - {name: "Continental", ats: smartrecruiters, token: "continental", category: mobility, hq: DE}
+  - {name: "Wabtec", ats: smartrecruiters, token: "wabtec", category: mobility, hq: US}
+  - {name: "Polestar", ats: teamtailor, token: "polestar", category: mobility, hq: SE}
+  - {name: "Verkor", ats: lever, token: "verkor", category: energy, hq: FR}
+  - {name: "Enpal", ats: ashby, token: "enpal", category: energy, hq: DE}
+  - {name: "Marvel Fusion", ats: greenhouse, token: "marvelfusion", category: energy, hq: DE}
+  - {name: "Stegra", ats: teamtailor, token: "stegra", category: industry, hq: SE}
+  - {name: "Vertical Aerospace", ats: ashby, token: "vertical-aerospace", category: aerospace, hq: GB}
+  - {name: "1X", ats: ashby, token: "1x", category: industry, hq: NO}
+  - {name: "Sereact", ats: ashby, token: "sereact", category: industry, hq: DE}
+  - {name: "Ocado", ats: greenhouse, token: "ocadogroup", category: consumer, hq: GB}
+  - {name: "Formlabs", ats: greenhouse, token: "formlabs", category: industry, hq: US}
+  - {name: "Ottobock", ats: teamtailor, token: "ottobock", category: medtech, hq: DE}
+
 # Bacheche trovate ma vuote oggi (token forse cambiato): Black Forest Labs (workable/bfl), Bolt (ashby/bolt), Destinus (greenhouse/destinus), Google DeepMind (workable/deepmind), InstaDeep (workable/instadeep), Moon Active (ashby/moonactive), Pipedrive (lever/pipedrive), Rocket Factory Augsburg (greenhouse/rfa), Spotify (lever/spotify), Talkdesk (ashby/talkdesk), Voicemod, Flawless, Framestore, Kapwing, Lightricks
 # Non trovate su nessun ATS pubblico: Mistral AI, Sana Labs, Cleanlab, Qdrant, Kyutai, Unbabel, OutSystems, Defined.ai, Climeworks, Lakera, Personio, Klarna, Revolut, Criteo, Glovo, Factorial, Visa, Siemens Healthineers, IKEA, Booking.com, Unity, King, Rovio, Embark Studios, Miniclip, Electronic Arts, SoundCloud, Native Instruments, Ableton, Epidemic Sound, Moises, Audible Magic, SciSports, Zelus Analytics, Second Spectrum, OneFootball, DAZN, Betfair/Flutter, Kambi, Footovision, Track160, Skillcorner, Fanatics, City Football Group, Real Madrid, FC Barcelona, Liverpool FC, Arsenal, Brentford FC, Brighton & Hove Albion, The Exploration Company, Quantum Systems, Open Cosmos, D-Orbit, Satellogic, Airbus, Tekever, Pixxel, Merantix, Xebia, Elastic Path, BigData Republic, Eraneos, Capgemini Invent, Universal/Sony/Warner Music (quasi tutto su Workday), Epidemic Sound, Spotify, Netflix, Disney, Canal+, Mediaset, DAZN, OneFootball, Kognia, Real Madrid, Barça, Bayern, Benfica, Ajax, PSG, Adidas, Nike, Puma

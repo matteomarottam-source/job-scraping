@@ -20,6 +20,16 @@ export const TRACK_LABEL: Record<Track, string> = {
   swe: 'Software',
   consulting: 'Consulenza',
   engineering: 'Ingegneria',
+  mechanical: 'Ing. meccanica',
+  aerospace: 'Ing. aerospaziale',
+  biomedical: 'Ing. biomedica',
+  electronics: 'Ing. elettronica',
+  automation: 'Automazione e robotica',
+  chemical: 'Ing. chimica e materiali',
+  civil: 'Ing. civile',
+  energy: 'Ing. energetica',
+  industrial: 'Ing. gestionale',
+  it_security: 'Sistemi e cybersecurity',
   operations: 'Operations',
   finance: 'Finanza',
 }
@@ -29,7 +39,7 @@ export const SECTORS = [
   'sports', 'music', 'film', 'gaming', 'ai', 'tech', 'finance', 'consulting', 'mobility',
   'aerospace', 'energy', 'health', 'consumer', 'industry', 'public', 'other',
 ] as const
-export const DEFAULT_PASSIONS = ['sports', 'music', 'film']
+export const DEFAULT_PASSIONS: string[] = []
 
 export const SECTOR_LABEL: Record<string, string> = {
   passioni: 'I settori che ami',

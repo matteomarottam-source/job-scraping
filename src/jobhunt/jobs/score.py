@@ -16,7 +16,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 
-from ..prefs import CONTRACTS, DEFAULT_SKILLS, HOURS, RANK_POINTS, TRACKS, Prefs
+from ..prefs import BRANCHES, CONTRACTS, HOURS, NO_ROLE_POINTS, RANK_POINTS, TRACKS, Prefs
 from ..prefs import load as load_prefs
 from .location import best_tier, detect_countries, is_remote_text
 from .models import Job
@@ -58,35 +58,141 @@ PRODUCT_TITLE = re.compile(
     r"implementation|ai transformation)\b", I)
 # "Engineer" alone is not software: "Engineering Specialist" in a chip plant, "Systems Engineering Intern".
 SWE_TITLE = re.compile(
-    r"\b(software|firmware|developer|programmer|backend|back-end|front-?end|full[- ]?stack|python|java|devops|"
+    r"\b(software|firmware|developer|programmer|computer (science|engineer\w*)|informati(ca|k|que|cs)|programmator[ei]|"
+    r"sviluppator[ei]|softwareentwickl\w*|d[ée]veloppeur|desarrollador\w*|backend|back-end|front-?end|full[- ]?stack|python|java|devops|"
     r"(founding|platform|infrastructure|cloud|web|mobile|product|solutions?) engineer(ing)?)\b", I)
 
-# Tracks that only count when the user asks for them (Settings): checked besides the one above.
+# "Research Engineer", "Applied Scientist": AI in an AI company, chemistry or composites in another.
+# They count as AI only when the title names no engineering branch.
+_RESEARCH_TITLE = re.compile(r"\bresearch (engineer|scientist)s?\b|\bapplied scien\w*", I)
+_DATA_JOB = re.compile(r"\b(data (scien\w*|analy\w*|engineer\w*)|analytics|business intelligence|datenanaly\w*)\b", I)
+
+# The other roles, matched besides the main one above: a title can belong to several.
 EXTRA_TITLES = {
+    "it_security": re.compile(
+        r"\b(cyber\w*|(information|network|application|cloud|product|offensive|it)[- ]security|infosec|"
+        r"security (engineer\w*|analyst|operations|consultant|intern\w*)|soc analyst|penetration test\w*|pentest\w*|"
+        r"network (engineer\w*|admin\w*|operations|intern\w*)|systems? admin\w*|sysadmin|sistemist[ai]|"
+        r"cloud (engineer\w*|operations|infrastructure|intern\w*)|devops|devsecops|site reliability|sre|"
+        r"netzwerk\w*|r[ée]seaux|systemadmin\w*|(?-i:IT)[- ](support|specialist|consult\w*|operations|infrastructure|"
+        r"systems?|intern\w*|trainee|graduate|engineer\w*))\b", I),
     "consulting": re.compile(
         r"\b(consult\w*|advisory|strategy|strategic|business analyst|transformation|management trainee|"
         r"\w*berater\w*|\w*beratung|conseil|consultor\w*|consultoria|consulenza|consulente|konsult\w*|"
-    r"adviseur|advies)\b", I),
-    "engineering": re.compile(
-        r"\b((mechanical|industrial|process|manufacturing|production|quality|aerospace|automotive|structural|"
-        r"design|r&d|electrical|electronics?|civil|chemical|systems?|test|validation|reliability|hardware|"
-        r"energy|materials|mechatronics?|robotics|propulsion|thermal|simulation|cae|cad)\s+(engineer\w*|"
-        r"engineering|intern\w*)|engineering (intern\w*|trainee|graduate|program\w*)|ingegner\w*|"
-        r"\w*ingenieur\w*|ing[ée]nieur\w*|ingenier[oa]s?|ingenier[ií]a|engenheir[oa]s?|engenharia|"
-    r"\w*ingenj[öo]r\w*|maschinenbau\w*|\w*konstrukt(eur|ion)\w*|elektrotechnik|verfahrenstechnik|"
-    r"fertigungstechnik|produktionstechnik|werktuigbouw\w*|progettist[ai]|ufficio tecnico|"
-    r"meccanic[ao] industriale|ingegneria|bureau d['’]?[ée]tudes|m[ée]canique|g[ée]nie)\b", I),
+        r"adviseur|advies)\b", I),
     "operations": re.compile(
         r"\b(operations?|supply chain|logistics?|procurement|purchasing|sourcing|lean|planning|planner|"
         r"project management|project manager|pmo|operational excellence|logisti[ck]\w*|einkauf|beschaffung|"
-    r"acquisti|approvvigionament\w*|achats|compras|inköp\w*|pianificazione|produktionsplan\w*|"
-    r"projektmanag\w*|gestione progetti)\b", I),
+        r"acquisti|approvvigionament\w*|achats|compras|inköp\w*|pianificazione|produktionsplan\w*|"
+        r"projektmanag\w*|gestione progetti)\b", I),
     "finance": re.compile(
         r"\b(finance|financial|investment|banking|controlling|controller|audit\w*|m&a|private equity|"
         r"corporate finance|treasury|risk|valuation|equity research|accounting|accountant|finanz\w*|"
-    r"finanza|finanzas|finan[cç]as|contabil\w*|comptab\w*|buchhalt\w*|rechnungswesen|tesoreria|"
-    r"revisione contabile|wirtschaftspr[üu]f\w*|ekonom\w*|redovis\w*)\b", I),
+        r"finanza|finanzas|finan[cç]as|contabil\w*|comptab\w*|buchhalt\w*|rechnungswesen|tesoreria|"
+        r"revisione contabile|wirtschaftspr[üu]f\w*|ekonom\w*|redovis\w*)\b", I),
 }
+
+# ---- engineering: one pattern for each branch (prefs.BRANCHES), in the languages of the postings.
+BRANCH_TITLES = {
+    "mechanical": re.compile(
+        r"\b(mechanical|mechanics|\w*maschinenbau\w*|m[ée]canique|meccanic[aoi]|mec[áa]nic[ao]s?|mecânic[ao]|"
+        r"werktuigbouw\w*|maskin\w*|\w*konstrukt(eur|ion)\w*|cad|cae|fea|fem|cfd|stress (engineer|analysis)|thermal|"
+        r"tooling|powertrain|drivetrain|chassis|vehicles?|automotive|fahrzeug\w*|nvh|turbomachinery|machine design|"
+        r"berechnungsingenieur\w*|motorsport|bureau d['’]?[ée]tudes|calcul (de )?structures?|autoveicol[oi]|veicol[oi])\b", I),
+    "aerospace": re.compile(
+        r"\b(aerospa\w*|aeronaut\w*|a[ée]ronaut\w*|a[ée]rospatial\w*|aeroespacial|luft-? ?(und|&) raumfahrt\w*|"
+        r"raumfahrt\w*|luftfahrt\w*|ruimtevaart\w*|aircraft|airframe|avioni\w*|aerodynami\w*|spacecraft|satellit\w*|"
+        r"space (systems?|engineer\w*|missions?|segment|flight|operations|vehicles?)|propulsion|gnc|"
+        r"guidance,? navigation|flight (dynamics|controls?|test\w*|physics|mechanics|software|systems?|operations)|"
+        r"rockets?|launch (vehicles?|systems?)|orbital|uav|uas|drones?|flugzeug\w*|triebwerk\w*|helicopters?|aviation)\b", I),
+    "biomedical": re.compile(
+        r"\b(biomedi\w*|biom[ée]dic\w*|bio-?engineer\w*|bioingegner\w*|biomechani\w*|biomaterial\w*|bioprocess\w*|"
+        r"bioinformati\w*|biotech\w*|medical (devices?|engineer\w*|physics|imaging|technology|software|robotics)|"
+        r"medtech|medizintechnik\w*|clinical (engineer\w*|evaluation|affairs|research|development|trials?|specialist)|"
+        r"regulatory affairs|affari regolatori|affaires r[ée]glementaires|post-?market|prosthe\w*|orthop\w*|"
+        r"neuro-?(tech|engineer|modulation)\w*|implants?|tissue engineering|dispositiv[oi] medic[oi]|"
+        r"dispositifs? m[ée]dica(l|ux)|imaging)\b", I),
+    "electronics": re.compile(
+        r"\b(electronics?|electrical|elettronic[aoi]|elettric[aoi]|elettrotecnic\w*|elektro\w*|elektrisch\w*|"
+        r"[ée]lectroni\w*|[ée]lectri(que|cal)\w*|[ée]lectrotechni\w*|el[ée]ctric[ao]s?|electr[óo]nic[ao]s?|"
+        r"eletr[ôo]nic[ao]|el[ée]tric[ao]|hardware|pcb|fpga|asic|vlsi|rtl|analog(ue)?|mixed[- ]signal|rf|radar|"
+        r"semiconductors?|halbleiter\w*|microelectronics|photoni\w*|optical|optics|optik\w*|embedded|firmware|"
+        r"signal processing|telecom\w*|telecomunicazioni|antennas?|(ic|chip|circuit|silicon) (design|verification|"
+        r"engineer\w*|layout)|power electronics|leistungselektronik|sensors?)\b", I),
+    "automation": re.compile(
+        r"(?<!test )(?<!qa )(?<!marketing )(?<!sales )(?<!process )\bautomation\b|"
+        r"\b(robotics?|robotik\w*|roboti[cq]\w*|mechatroni\w*|meccatronic\w*|m[ée]catroni\w*|automatisierung\w*|"
+        r"automazione|automatisme|automatique|automatizaci[óo]n|automa[çc][ãa]o|controls? (systems?|engineer\w*)|"
+        r"control and instrumentation|instrumentation|regelungstechnik\w*|steuerungstechnik\w*|plc|scada|sps|"
+        r"motion control|autonomous (systems?|driving|vehicles?))\b", I),
+    "chemical": re.compile(
+        r"\b(chemical|chemi(cals|stry|st)|chemie\w*|chemisch\w*|chimic[aoi]|chimi(e|que|ste)|qu[íi]mic[ao]|"
+        r"(?<!business )(?<!data & )process (engineer\w*|development|safety|technolog\w*|design|chemist\w*)|verfahrenstechnik\w*|"
+        r"prozessingenieur\w*|proc[ée]d[ée]s|procestechnolog\w*|ingegner\w* di processo|"
+        r"materials? (scien\w*|engineer\w*|testing|develop\w*|research|technolog\w*|characteri\w*)|werkstoff\w*|"
+        r"scienza dei materiali|mat[ée]riaux|metallurg\w*|m[ée]tallurg\w*|polymer\w*|coatings?|batter(y|ies)|batterie\w*|"
+        r"electrochemi\w*|formulation|cataly\w*|corrosion|composites?|cell development)\b", I),
+    "civil": re.compile(
+        r"\b(civil|structural (engineer\w*|design|analysis)|geotechni\w*|construction|bauingenieur\w*|bauwesen|"
+        r"bauleit\w*|\w*tiefbau|hochbau|bauprojekt\w*|edil[ei]|strutturist\w*|cantier[ei]|btp|travaux|obras?|bridges?|"
+        r"tunnel\w*|hydraulic (engineer\w*|modelling)|hydrolog\w*|hydrogeolog\w*|water (resources|engineer\w*|treatment)|"
+        r"wastewater|environmental|ambiental[ei]?|environnement\w*|umwelt\w*|building (services|physics|engineer\w*)|"
+        r"bim|quantity surveyor|surveying|highways?|railways?|transport(ation)? (engineer\w*|planning|planner)|"
+        r"infrastrutture|architectural engineer\w*|mining engineer\w*|weg- en waterbouw|bouwkunde)\b", I),
+    "energy": re.compile(
+        r"\b(energy|energi[ae]\w*|energetic[aoi]|energ[ée]ti\w*|[ée]nerg(ie|[ée]tique)\w*|power (systems?|plants?|grid|"
+        r"generation|engineer\w*|distribution)|renewables?|rinnovabili|erneuerbare\w*|solar|photovolta\w*|fotovoltaic\w*|"
+        r"wind (power|farm|energy|turbine)\w*|nuclear\w*|nucl[ée]aire|hydrogen|wasserstoff\w*|hvac|heat pumps?|"
+        r"(smart )?grids?|netzplanung|(gas|steam|wind) turbines?|oil (&|and) gas|drilling|petroleum|subsea|offshore|(nuclear )?fusion (energy|reactor|power|engineer\w*)|"
+        r"versorgungstechnik|geb[äa]udetechnik|termotecnic\w*|impianti\w*|impiantist\w*)\b", I),
+    "industrial": re.compile(
+        r"\b(industrial (engineer\w*|management|operations|excellence)|industriali[sz]ation|manufacturing|"
+        r"production (engineer\w*|technolog\w*|management|planning|intern\w*|systems?)|produktion\w*|fertigung\w*|"
+        r"wirtschaftsingenieur\w*|ingegner\w* gestional[ei]|gestionale|g[ée]nie industriel|m[ée]thodes|"
+        r"ingenier[íi]a industrial|(engenharia|gest[ãa]o) industrial|"
+        r"quality (engineer\w*|management|assurance|control|systems?|intern\w*)|qualit[äa]t\w*|qualit[ée]|qualità|calidad|"
+        r"lean|six sigma|continuous improvement|operational excellence|(?<!site )reliability|maintenance engineer\w*|"
+        r"validation engineer\w*|ehs|hse|safety engineer\w*|tempi e metodi|supplier quality|productie\w*)\b", I),
+}
+# An engineering job of any kind, in the title.
+ENGINEER_TITLE = re.compile(
+    r"\b(engineers?|engineering|r ?& ?d|\w*ingegner\w*|\w*ingenieur\w*|ing[ée]nieur\w*|ingenier[oa]s?|ingenier[ií]a|"
+    r"engenheir[oa]s?|engenharia|\w*ingenj[öo]r\w*|ingeni[øo]r\w*|progettist[ai]|ufficio tecnico|g[ée]nie)\b", I)
+# "Engineer" in name only: jobs of software and service companies, no engineering degree in sight.
+_NOT_ENGINEER = re.compile(
+    r"\b(legal|gtm|go-to-market|growth|prompt|support|sales|pre-?sales|customer( success)?|marketing|revenue|content|"
+    r"community|partner|deployment|onboarding|site reliability) engineer\w*|\bengineering manager\b", I)
+# Office jobs that only mention a branch's word ("Finance Intern, AI & Automation").
+_OFFICE = re.compile(r"\b(finance|accounting|hr|human resources|talent|recruit\w*|marketing|legal|vertrieb\w*|sales|payroll|tax)\b", I)
+# Words that make a title with a branch in it a job for engineers even without "engineer" ("CAD Designer").
+_TECH_ROLE = re.compile(
+    r"\b(design(er)?|develop(er|ment)|research\w*|scientist|analyst|specialist|associate|consultant|project\w*|"
+    r"\w*entwickl\w*|\w*konstrukt\w*|forschung\w*|maschinenbau|\w*technik|simulation|program(me)?|affairs|chemist)\b", I)
+# Trades and shop-floor jobs, which share the words of a branch ("Meccanico", "Automation Technician").
+_TRADE = re.compile(
+    r"\b(mechanic|technicians?|\w*techniker\w*|technicien\w*|\w*mechaniker\w*|\w*mechatroniker\w*|elektroniker\w*|"
+    r"\w*elektriker\w*|electricians?|elettricist[ai]|operators?|operat(ore|rice|ori)|opera(io|ia|teur)|operario|"
+    r"monteur\w*|installer|installat(ore|eur)\w*|welders?|saldat\w*|assembl(er|y worker)|fitter|machinist|"
+    r"\w*arbeiter\w*|\w*helfer\w*|fachkraft\w*|ausbildung\w*|auszubildende\w*|azubi\w*|drivers?|autist[ai]|"
+    r"manutentor[ei]|magazzinier\w*|sales (representative|associate|specialist)|account (manager|executive)|"
+    r"nurse|physiotherap\w*|fisioterapist\w*)\b", I)
+# What a posting talks about when its title names no branch ("Graduate Engineer", "Engineering Intern").
+_BRANCH_DESC = {
+    "mechanical": r"mechanical|maschinenbau|meccanica|m[ée]canique|solidworks|catia|creo|ansys|abaqus|cad|gd&t",
+    "aerospace": r"aerospace|aeronautic\w*|aircraft|spacecraft|satellites?|propulsion|aerodynamics?|luft- und raumfahrt",
+    "biomedical": r"biomedical|bioengineering|medical devices?|medizintechnik|iso 13485|mdr|implants?|biomechanic\w*",
+    "electronics": r"electrical|electronics?|elektrotechnik|elettronica|pcb|fpga|asic|semiconductor\w*|circuits?|oscilloscope|vhdl|verilog",
+    "automation": r"mechatronics?|robotics?|automation engineering|plc|scada|control systems?|regelungstechnik|actuators?",
+    "chemical": r"chemical|chemistry|materials science|verfahrenstechnik|process engineering|polymers?|electrochemi\w*|metallurgy",
+    "civil": r"civil engineering|structural engineering|construction|geotechnical|bauingenieurwesen|infrastructure projects?|bim|revit",
+    "energy": r"energy engineering|renewable\w*|power (plants?|systems?|grid)|hydrogen|nuclear|wind (farm|turbine)s?|hvac",
+    "industrial": r"industrial engineering|manufacturing|production (line|process)\w*|lean|six sigma|quality management|wirtschaftsingenieur\w*|continuous improvement",
+}
+_BRANCH_DESC_RX = {k: re.compile(rf"\b({v})\b", I) for k, v in _BRANCH_DESC.items()}
+_SOFTWARE_DESC = re.compile(
+    r"\b(software engineer\w*|codebase|backend|back-end|front-?end|full[- ]?stack|microservices?|kubernetes|docker|react|"
+    r"typescript|javascript|golang|rest apis?|graphql|ci/cd|distributed systems|web applications?|computer science|"
+    r"saas|cloud|python|java|pull requests?|code reviews?)\b", I)
 
 # ---- description patterns ---------------------------------------------------
 ENROLLED_DESC = re.compile(
@@ -267,45 +373,95 @@ class Assessment:
     sector: str = ""      # industry, one of sectors.SECTORS
 
 
+_SENIOR_ASSOCIATE = re.compile(r"\b(senior|sr\.?)\s+([\w/&-]+\s+){0,2}associate\b", I)
+
+
 def level_of(title: str, level_hint: str = "") -> str:
     hint = level_hint.lower()
     if LEVEL_INTERN.search(title) or hint in ("internship", "intern"):
         return "internship"
+    if _SENIOR_ASSOCIATE.search(title):
+        return "unknown"
     if LEVEL_GRAD.search(title) or hint in ("entry_level", "entry level", "graduate"):
         return "graduate"
     return "unknown"
 
 
+def _is_ai(title: str) -> bool:
+    if not AI_TITLE.search(title):
+        return False
+    only_research = not AI_TITLE.search(_RESEARCH_TITLE.sub(" ", title))
+    return not (only_research and branches_of(title))
+
+
+def branches_of(title: str, junior: bool | None = None) -> list[str]:
+    """Engineering branches a title names. The word of a branch is not enough: "Energy Trader" is not an
+    engineer, so the title also has to say engineer, or a technical job, or be an internship/first job."""
+    if _TRADE.search(title) or (_OFFICE.search(title) and not ENGINEER_TITLE.search(title)):
+        return []
+    if junior is None:
+        junior = level_of(title) != "unknown"
+    if not (junior or ENGINEER_TITLE.search(title) or _TECH_ROLE.search(title)):
+        return []
+    return [k for k, rx in BRANCH_TITLES.items() if rx.search(title)]
+
+
+def branches_in_text(description: str) -> list[str]:
+    """Branches a posting is about, for a title that names none: the ones whose words come up most
+    (two different words, or one repeated). A list of accepted degrees names several: all count."""
+    hits = {}
+    for k, rx in _BRANCH_DESC_RX.items():
+        found = [m.group(1).lower() for m in rx.finditer(description)]
+        if len(found) >= 2:
+            hits[k] = len(found)
+    top = max(hits.values(), default=0)
+    return [k for k, n in hits.items() if n * 3 >= top]
+
+
+def _is_software(description: str) -> bool:
+    return len({m.group(1).lower() for m in _SOFTWARE_DESC.finditer(description)}) >= 3
+
+
 def track_of(title: str, description: str = "") -> str:
-    if AI_TITLE.search(title):
-        return "ai_product" if PRODUCT_TITLE.search(title) else "ai_eng"
-    if PRODUCT_TITLE.search(title):
-        ai_mentions = len(re.findall(r"\b(ai|llms?|machine learning|genai|generative)\b", description, I))
-        return "ai_product" if ai_mentions >= 4 else "product"
-    if DATA_TITLE.search(title):
-        return "data"
-    if SWE_TITLE.search(title):
-        return "swe"
-    if EXTRA_TITLES["engineering"].search(title):
-        return "engineering"
-    return "other"
+    """The main role of a title (the one shown when it is not one of the user's)."""
+    return (tracks_of(title, description) or ["other"])[0]
 
 
 def tracks_of(title: str, description: str = "") -> list[str]:
-    """Every track the title could belong to: the main one, then the extra ones it matches."""
-    found = [] if (t := track_of(title, description)) == "other" else [t]
-    return found + [k for k, rx in EXTRA_TITLES.items() if rx.search(title) and k not in found]
+    """Every role the title could belong to, the main one first. An engineering title that names no
+    branch is looked up in the description; one that turns out to be about software is software."""
+    ai, product = _is_ai(title), bool(PRODUCT_TITLE.search(title))
+    found = []
+    if ai:
+        found.append("ai_product" if product else "ai_eng")
+    elif product:
+        ai_mentions = len(re.findall(r"\b(ai|llms?|machine learning|genai|generative)\b", description, I))
+        found.append("ai_product" if ai_mentions >= 4 else "product")
+    if _DATA_JOB.search(title) or (not found and DATA_TITLE.search(title)):
+        found.append("data")
+    software = bool(SWE_TITLE.search(title))
+    if software and not found:
+        found.append("swe")
+    found += [k for k, rx in EXTRA_TITLES.items() if rx.search(title)]
+    branches = branches_of(title)
+    if branches:
+        found += [*branches, "engineering"]
+    elif not found and ENGINEER_TITLE.search(_NOT_ENGINEER.sub(" ", title)) and not _TRADE.search(title):
+        in_text = branches_in_text(description)
+        if not in_text and _is_software(description):
+            found.append("swe")
+        elif in_text or not description.strip() or level_of(title) != "unknown":
+            # with no branch in sight only a first job is for any engineer ("Graduate Engineer"),
+            # not every "Value Engineer" or "Payments Engineer"
+            found += [*in_text, "engineering"]
+    return list(dict.fromkeys(found))
 
 
 def best_track(title: str, description: str = "", prefs: Prefs | None = None) -> tuple[str, int | None]:
     """The candidate track the user ranks highest, with its rank (None: not one the user wants)."""
     p = prefs or load_prefs()
-    candidates = tracks_of(title, description) + custom_matches(title, p)
-    ranked = [(p.rank(t), t) for t in candidates if p.rank(t) is not None]
-    if not ranked:
-        return track_of(title, description), None
-    rank, track = min(ranked)
-    return track, rank
+    candidates = tracks_of(title, description)
+    return p.best_role(candidates + custom_matches(title, p)) or ((candidates or ["other"])[0], None)
 
 
 def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None, any_rank: bool = False) -> bool:
@@ -329,7 +485,11 @@ def title_gate(title: str, level_hint: str = "", prefs: Prefs | None = None, any
 # assess() does both at once and gives the same result.
 
 # Skills spotted for everyone (the web version cannot know each user's own list at night).
-SKILL_VOCAB = list(dict.fromkeys(DEFAULT_SKILLS + [
+SKILL_VOCAB = list(dict.fromkeys([
+    # software, data, AI
+    "python", "llm", "large language model", "pytorch", "scikit-learn", "sklearn", "sql", "rag", "retrieval",
+    "langchain", "llamaindex", "claude", "openai", "agents", "evaluation", "prompt", "embeddings", "fine-tun",
+    "transformers", "hugging face", "xgboost", "statistics", "pandas",
     "machine learning", "deep learning", "nlp", "computer vision", "tensorflow", "keras", "jax", "spark",
     "pyspark", "airflow", "dbt", "snowflake", "databricks", "bigquery", "aws", "azure", "gcp", "docker",
     "kubernetes", "mlops", "git", "linux", "fastapi", "flask", "django", "typescript", "javascript",
@@ -337,10 +497,40 @@ SKILL_VOCAB = list(dict.fromkeys(DEFAULT_SKILLS + [
     "tableau", "looker", "a/b test", "experimentation", "forecasting", "time series", "optimization",
     "reinforcement learning", "recommender", "vector database", "agentic", "mcp", "gemini", "anthropic",
     "mistral", "llama", "vllm", "ollama", "numpy", "scipy", "matplotlib", "streamlit", "postgres", "mongodb",
-    "cad", "solidworks", "catia", "ansys", "abaqus", "cfd", "fea", "plc", "lean", "six sigma", "sap",
+    "embedded", "cybersecurity", "networking", "active directory", "penetration testing", "iso 27001",
+    # mechanical, vehicles, aerospace
+    "cad", "solidworks", "catia", "creo", "siemens nx", "autocad", "inventor", "ansys", "abaqus", "nastran", "hypermesh",
+    "star-ccm", "openfoam", "cfd", "fea", "fem", "gd&t", "3d printing", "additive manufacturing", "cnc", "thermodynamics",
+    "fluid dynamics", "heat transfer", "vibration", "fatigue", "powertrain", "aerodynamics", "propulsion", "systems engineering",
+    "stk", "gnc", "orbital mechanics", "do-178", "cs-25",
+    # biomedical
+    "medical device", "iso 13485", "iso 14971", "mdr", "fda", "gmp", "clinical trials", "biomechanics", "signal processing",
+    "medical imaging", "biomaterials", "cell culture", "regulatory affairs",
+    # electronics, automation
+    "pcb", "altium", "eagle", "ltspice", "spice", "vhdl", "verilog", "fpga", "labview", "oscilloscope", "arduino",
+    "microcontroller", "stm32", "rf", "power electronics", "can bus", "autosar", "plc", "scada", "tia portal", "codesys", "ros",
+    "ros2", "control systems", "robotics", "sensors",
+    # chemical, materials, energy, civil
+    "aspen", "hysys", "p&id", "hazop", "process simulation", "chemistry", "hplc", "xrd", "polymers", "batteries",
+    "corrosion", "photovoltaic", "wind", "hydrogen", "hvac", "energyplus", "pvsyst", "revit", "bim", "etabs", "sap2000",
+    "civil 3d", "primavera", "gis", "eurocode", "life cycle assessment",
+    # production, quality, business
+    "lean", "six sigma", "kaizen", "5s", "fmea", "iso 9001", "minitab", "root cause analysis", "spc", "sap",
     "supply chain", "project management", "agile", "scrum", "jira", "financial modeling", "valuation",
     "powerpoint", "market research", "product management", "user research", "figma", "ux",
 ]))
+
+# Whole words, so that "cad" is not in "academic" and "lean" not in "clean"; longer terms may go on
+# ("fine-tun" -> "fine-tuning", "sensor" -> "sensors").
+_WORD_CHARS = r"[\w+#]"
+
+
+def _skill_rx(term: str) -> re.Pattern:
+    end = rf"(?!{_WORD_CHARS})" if len(term) <= 2 else rf"s?(?!{_WORD_CHARS})" if len(term) <= 7 else ""
+    return re.compile(rf"(?<!{_WORD_CHARS}){re.escape(term)}{end}")
+
+
+_SKILL_RX = {t: _skill_rx(t) for t in SKILL_VOCAB}
 
 _GRAD_DESC = re.compile(r"\b(recent graduates?|new grads?|0\s*[-–]\s*[12] years|no (prior )?experience required|"
                         r"graduate program|as an? junior|junior[- ]level|entry[- ]level)", I)
@@ -460,7 +650,8 @@ def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> F
         summer_years=sorted({int(m.group(2)) for m in _SUMMER.finditer(text)}),
         durations=sorted({int(m.group(1)) for m in DURATION.finditer(desc) if 2 <= int(m.group(1)) <= 24}),
         desc_empty=not desc.strip(),
-        skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) if t in low],
+        skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) 
+                if t in low and (_SKILL_RX.get(t) or _skill_rx(t)).search(low)],  # `in` first: it is much faster
         posted_at=job.posted_at or "",
         contracts=[k for k, rx in CONTRACT_RX.items() if rx.search(terms)],
         hours=[k for k, rx in HOURS_RX.items() if rx.search(terms)],
@@ -505,11 +696,7 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     p = prefs or load_prefs()
     tier = best_tier(f.countries, ["europe"] if f.europe else None, p)
     candidates = f.tracks + custom_matches(f.title, p)
-    ranked = [(p.rank(t), t) for t in candidates if p.rank(t) is not None]
-    if ranked:
-        rank, track = min(ranked)  # the candidate track the user ranks highest
-    else:
-        track, rank = f.track, None  # not one the user wants
+    track, rank = p.best_role(candidates) or (f.track, None)  # None: not one the user wants
     level = f.level
     experienced = "experienced" in p.levels
     a = Assessment(0, False, level, track, tier, list(f.countries), sector=f.sector)
@@ -562,7 +749,7 @@ def score_facts(f: Facts, today: date | None = None, prefs: Prefs | None = None)
     elif not experienced and f.years_exp is None:  # years asked, when said, are judged below
         caps.append((CAP_LEVEL_UNKNOWN, "non dice che è per junior o neolaureati"))
 
-    points = RANK_POINTS[min(rank, len(RANK_POINTS) - 1)]
+    points = RANK_POINTS[min(rank, len(RANK_POINTS) - 1)] if p.roles else NO_ROLE_POINTS
     score += points
     a.reasons.append(f"+{points} ruolo {track if track in TRACKS else p.role_label(track)}")
 

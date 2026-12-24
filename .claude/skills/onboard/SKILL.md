@@ -116,9 +116,17 @@ applica se l'utente non ha ancora salvato le sue Impostazioni). Esempio per un'i
 
 **Ruoli.** `roles` è l'elenco in ordine di priorità; ogni voce è un ruolo pronto oppure l'`id` di un
 ruolo in `custom_roles`.
-- I ruoli pronti valgono solo per profili tech e business: `ai_eng`, `ai_product`, `data`,
-  `product`, `swe`, `consulting`, `engineering`, `operations`, `finance`. Usali solo se il CV è
-  davvero di quel tipo.
+- I ruoli pronti coprono ingegneria, informatica e business. Usali solo se il CV è davvero di quel tipo,
+  e scegli il ramo giusto: non proporre ruoli AI o dati a chi non li cerca.
+  - Ingegneria: `mechanical` (meccanica, veicoli), `aerospace`, `biomedical` (dispositivi medici),
+    `electronics` (elettronica, elettrica, embedded), `automation` (automazione, robotica, meccatronica),
+    `chemical` (chimica, processo, materiali), `civil` (civile, edile, ambientale), `energy` (energia,
+    impianti), `industrial` (gestionale, produzione, qualità), `engineering` (qualsiasi ramo: solo per chi
+    non ha un ramo preferito, perché mostra tutto).
+  - Informatica e dati: `swe`, `it_security` (sistemi, reti, cybersecurity), `data`, `ai_eng`, `ai_product`.
+  - Business: `consulting`, `product`, `operations`, `finance`.
+  - Di solito 2–4 ruoli: il ramo della laurea per primo, poi quelli vicini (un meccanico: `mechanical`,
+    `automation`, `industrial`). I titoli senza ramo ("Graduate Engineer") compaiono comunque.
 - Per tutto il resto scrivi `custom_roles` (2–5 ruoli, i più vicini al CV per primi):
   - `id`: `r1`, `r2`… unici;
   - `label`: il nome del ruolo, nella lingua dell'utente;

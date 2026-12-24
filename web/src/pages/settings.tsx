@@ -7,7 +7,7 @@ import {
   MapPin, MessageCircleQuestion, Pencil, Plus, RotateCcw, Save, Terminal, ThumbsUp, Upload, UserRound, X,
 } from 'lucide-react'
 import { visaFree } from '@shared/score'
-import type { AgentInfo, CustomRole, LevelPref, Place, Prefs, SettingsData } from '@shared/types'
+import { TRACK_GROUPS, type AgentInfo, type CustomRole, type LevelPref, type Place, type Prefs, type SettingsData } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -433,14 +433,14 @@ function PrefsForm({ data }: { data: SettingsData }) {
   )
 }
 
-/** The roles in order of priority: the user's own (any job) and the ready-made tech and business tracks. */
+/** The roles in order of priority: the user's own (any job) and the ready-made ones, by group. */
 function RoleList({ tracks, roles, custom, onChange }: {
   tracks: Record<string, string>; roles: string[]; custom: CustomRole[]
   onChange: (roles: string[], custom: CustomRole[]) => void
 }) {
   const [draft, setDraft] = useState('')
   const [editing, setEditing] = useState<string | null>(null)
-  const [presets, setPresets] = useState(false)
+  const [presets, setPresets] = useState(!roles.length)
   const byId = new Map(custom.map((r) => [r.id, r]))
   const move = (i: number, d: number) => {
     const next = [...roles]
@@ -473,7 +473,7 @@ function RoleList({ tracks, roles, custom, onChange }: {
                   {own ? (
                     <p className="truncate text-xs text-muted-foreground">Nei titoli: {own.words.join(', ')}</p>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Ruolo già pronto (tech e business)</p>
+                    <p className="text-xs text-muted-foreground">Ruolo già pronto</p>
                   )}
                 </div>
                 {own && (
@@ -506,19 +506,27 @@ function RoleList({ tracks, roles, custom, onChange }: {
         })}
       </ol>
       <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Aggiungi un ruolo, es. Infermiera di reparto"
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Aggiungi un altro ruolo, es. Infermiera di reparto"
           className="h-10 min-w-56 flex-1 bg-card" />
         <Button type="submit" variant="outline" size="lg" disabled={!draft.trim()}><Plus data-icon="inline-start" /> Aggiungi</Button>
       </form>
       <div>
         <Button variant="ghost" size="sm" onClick={() => setPresets(!presets)}>
-          {presets ? 'Nascondi i ruoli già pronti' : 'Ruoli già pronti per tech e business'}
+          {presets ? 'Nascondi i ruoli già pronti' : 'Ruoli già pronti: ingegneria, informatica, business'}
         </Button>
         {presets && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {Object.keys(tracks).filter((t) => !roles.includes(t)).map((t) => (
-              <Chip key={t} on={false} onClick={() => onChange([...roles, t], custom)}><Plus className="size-3.5" /> {tracks[t]}</Chip>
-            ))}
+          <div className="mt-2 grid gap-4">
+            {TRACK_GROUPS.map((g) => ({ label: g.label, left: g.tracks.filter((t) => t in tracks && !roles.includes(t)) }))
+              .filter((g) => g.left.length > 0).map((g) => (
+                <div key={g.label} role="group" aria-label={g.label}>
+                  <p className="mb-2 text-sm font-bold">{g.label}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {g.left.map((t) => (
+                      <Chip key={t} on={false} onClick={() => onChange([...roles, t], custom)}><Plus className="size-3.5" /> {tracks[t]}</Chip>
+                    ))}
+                  </div>
+                </div>
+              ))}
           </div>
         )}
       </div>

@@ -63,8 +63,9 @@ describe('api', () => {
     expect(sectors).toEqual([{ sector: 'other', count: 1 }])
   })
 
-  it('filters by sector, with "passioni" = sport, music and film', async () => {
+  it('filters by sector, with "passioni" = the ones the user loves', async () => {
     const { app, db } = setup()
+    fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ sectors: { love: ['sports', 'music', 'film'] } }))
     db.exec("UPDATE jobs SET sector='sports' WHERE id=1; UPDATE jobs SET sector='film' WHERE id=3; UPDATE jobs SET sector='finance' WHERE id=2")
     const passion = await (await app.request('http://localhost/api/jobs?status=all&sector=passioni')).json()
     expect(passion.items.map((j: any) => j.id).sort()).toEqual([1, 3])

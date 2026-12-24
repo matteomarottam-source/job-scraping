@@ -197,8 +197,8 @@ export function LandingPage() {
         <span className="l-kicker">Per chi è</span>
         <h2>Per chi cerca un tirocinio o un primo lavoro in Europa.</h2>
         <p className="l-text">
-          Di base guarda i ruoli in AI e data science. In Impostazioni scegli tu ruoli, paesi, lingue e settori:
-          ingegneria, consulenza, operations, finanza. Ogni offerta finisce in un settore, e quelli che ami
+          Ingegneria meccanica, aerospaziale, biomedica o gestionale, informatica, dati, consulenza, finanza: in
+          Impostazioni scegli tu ruoli, paesi, lingue e settori. Ogni offerta finisce in un settore, e quelli che ami
           prendono un punto in più.
         </p>
         <ul className="l-chips">
