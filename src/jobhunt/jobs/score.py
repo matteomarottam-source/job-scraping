@@ -143,7 +143,7 @@ BRANCH_TITLES = {
         r"\b(energy|energi[ae]\w*|energetic[aoi]|energ[ée]ti\w*|[ée]nerg(ie|[ée]tique)\w*|power (systems?|plants?|grid|"
         r"generation|engineer\w*|distribution)|renewables?|rinnovabili|erneuerbare\w*|solar|photovolta\w*|fotovoltaic\w*|"
         r"wind (power|farm|energy|turbine)\w*|nuclear\w*|nucl[ée]aire|hydrogen|wasserstoff\w*|hvac|heat pumps?|"
-        r"(smart )?grids?|netzplanung|(gas|steam|wind) turbines?|oil (&|and) gas|drilling|petroleum|subsea|offshore|fusion|"
+        r"(smart )?grids?|netzplanung|(gas|steam|wind) turbines?|oil (&|and) gas|drilling|petroleum|subsea|offshore|(nuclear )?fusion (energy|reactor|power|engineer\w*)|"
         r"versorgungstechnik|geb[äa]udetechnik|termotecnic\w*|impianti\w*|impiantist\w*)\b", I),
     "industrial": re.compile(
         r"\b(industrial (engineer\w*|management|operations|excellence)|industriali[sz]ation|manufacturing|"
@@ -151,13 +151,17 @@ BRANCH_TITLES = {
         r"wirtschaftsingenieur\w*|ingegner\w* gestional[ei]|gestionale|g[ée]nie industriel|m[ée]thodes|"
         r"ingenier[íi]a industrial|(engenharia|gest[ãa]o) industrial|"
         r"quality (engineer\w*|management|assurance|control|systems?|intern\w*)|qualit[äa]t\w*|qualit[ée]|qualità|calidad|"
-        r"lean|six sigma|continuous improvement|operational excellence|reliability|maintenance engineer\w*|"
+        r"lean|six sigma|continuous improvement|operational excellence|(?<!site )reliability|maintenance engineer\w*|"
         r"validation engineer\w*|ehs|hse|safety engineer\w*|tempi e metodi|supplier quality|productie\w*)\b", I),
 }
 # An engineering job of any kind, in the title.
 ENGINEER_TITLE = re.compile(
     r"\b(engineers?|engineering|r ?& ?d|\w*ingegner\w*|\w*ingenieur\w*|ing[ée]nieur\w*|ingenier[oa]s?|ingenier[ií]a|"
     r"engenheir[oa]s?|engenharia|\w*ingenj[öo]r\w*|ingeni[øo]r\w*|progettist[ai]|ufficio tecnico|g[ée]nie)\b", I)
+# "Engineer" in name only: jobs of software and service companies, no engineering degree in sight.
+_NOT_ENGINEER = re.compile(
+    r"\b(legal|gtm|go-to-market|growth|prompt|support|sales|pre-?sales|customer( success)?|marketing|revenue|content|"
+    r"community|partner|deployment|onboarding|site reliability) engineer\w*|\bengineering manager\b", I)
 # Words that make a title with a branch in it a job for engineers even without "engineer" ("CAD Designer").
 _TECH_ROLE = re.compile(
     r"\b(design(er)?|develop(er|ment)|research\w*|scientist|analyst|specialist|associate|consultant|project\w*|"
@@ -435,7 +439,7 @@ def tracks_of(title: str, description: str = "") -> list[str]:
     branches = branches_of(title)
     if branches:
         found += [*branches, "engineering"]
-    elif not found and ENGINEER_TITLE.search(title) and not _TRADE.search(title):
+    elif not found and ENGINEER_TITLE.search(_NOT_ENGINEER.sub(" ", title)) and not _TRADE.search(title):
         in_text = branches_in_text(description)
         if not in_text and _is_software(description):
             found.append("swe")
@@ -637,7 +641,8 @@ def extract_facts(job: Job, extra_skills: list[str] | tuple[str, ...] = ()) -> F
         summer_years=sorted({int(m.group(2)) for m in _SUMMER.finditer(text)}),
         durations=sorted({int(m.group(1)) for m in DURATION.finditer(desc) if 2 <= int(m.group(1)) <= 24}),
         desc_empty=not desc.strip(),
-        skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) if (_SKILL_RX.get(t) or _skill_rx(t)).search(low)],
+        skills=[t for t in dict.fromkeys([*SKILL_VOCAB, *extra_skills]) 
+                if t in low and (_SKILL_RX.get(t) or _skill_rx(t)).search(low)],  # `in` first: it is much faster
         posted_at=job.posted_at or "",
         contracts=[k for k, rx in CONTRACT_RX.items() if rx.search(terms)],
         hours=[k for k, rx in HOURS_RX.items() if rx.search(terms)],

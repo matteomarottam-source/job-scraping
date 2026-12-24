@@ -41,7 +41,7 @@ def test_every_branch_is_recognised(title, branch):
 @pytest.mark.parametrize("title", [
     "Car Mechanic", "Automation Technician", "Elektriker (m/w/d)", "Mechatroniker", "Ausbildung Industriemechaniker",
     "Operaio meccanico", "Software Engineer Intern", "Machine Learning Intern", "Energy Trader", "HR Intern",
-    "Forward Deployed Engineer", "QA Automation Intern",
+    "Forward Deployed Engineer", "QA Automation Intern", "Legal Engineer", "Site Reliability Engineer",
 ])
 def test_what_is_not_an_engineering_job_stays_out(title):
     assert not title_gate(title, prefs=wants("mechanical", "automation", "energy"))

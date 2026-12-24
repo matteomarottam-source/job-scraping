@@ -109,8 +109,10 @@ def cmd_collect(args) -> int:
         def fetch(c: Company):
             return _fetch_board(c, gate, known, countries)
 
-        with ThreadPoolExecutor(max_workers=10) as ex:  # one request a second to each host, whatever the threads
-            for done in as_completed([ex.submit(fetch, c) for c in companies]):
+        # One request a second to each host, whatever the threads. All the SmartRecruiters companies share
+        # one host, with many requests each: in a pool of their own they do not hold up the others.
+        with ThreadPoolExecutor(max_workers=2) as slow, ThreadPoolExecutor(max_workers=12) as ex:
+            for done in as_completed([(slow if c.ats == "smartrecruiters" else ex).submit(fetch, c) for c in companies]):
                 c, jobs, err = done.result()
                 if err:
                     errors.append(f"{c.name} ({c.ats}/{c.token}): {err}")

@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 from ..companies import Company
 from ..http import FetchError, get_json, get_text
 from ..models import Job
+from ..score import level_of
 from ..text import html_to_text
 from . import workday
 
@@ -24,7 +25,7 @@ Prefilter = Callable[[str, str], bool]
 DEFAULT_SR_QUERIES = ["intern", "internship", "graduate", "junior", "trainee", "stage", "praktikum", "werkstudent",
                       "engineer", "data"]
 SR_MAX_PER_QUERY = 200
-SR_MAX_DETAILS = 80  # new descriptions per company and run: the rest next time (all the companies share one host)
+SR_MAX_DETAILS = 50  # new descriptions per company and run: the rest next time (all the companies share one host)
 
 
 def _ms_to_date(ms) -> str:
@@ -138,7 +139,8 @@ def smartrecruiters(c: Company, prefilter: Prefilter | None = None, known: dict[
             if offset >= page.get("totalFound", 0):
                 break
     details_left = SR_MAX_DETAILS
-    for pid, p in found.items():
+    # internships and first jobs before the titles that say no level, in case the details run out
+    for pid, p in sorted(found.items(), key=lambda x: level_of(x[1].get("name", "")) == "unknown"):
         level = (p.get("experienceLevel") or {}).get("id", "")
         if prefilter and not prefilter(p.get("name", ""), level):
             continue

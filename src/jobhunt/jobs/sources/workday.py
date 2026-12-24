@@ -19,6 +19,7 @@ from ..companies import Company
 from ..http import FetchError, get_json, get_text, post_json
 from ..location import detect_countries
 from ..models import Job
+from ..score import level_of
 from ..text import html_to_text
 
 SOURCE = "workday"
@@ -92,7 +93,8 @@ def fetch(c: Company, prefilter: Callable[[str, str], bool] | None = None, known
                 break
 
     details_left = MAX_DETAILS
-    for ext, p in found.items():
+    # internships and first jobs before the titles that say no level, in case the details run out
+    for ext, p in sorted(found.items(), key=lambda x: level_of(x[1]["title"]) == "unknown"):
         sid = f"{c.token}/{ext.rsplit('/', 1)[-1]}"
         if (old := known.get(sid)) and old.description:
             old.title = p["title"].strip()

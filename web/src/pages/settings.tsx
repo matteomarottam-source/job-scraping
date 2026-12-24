@@ -473,7 +473,7 @@ function RoleList({ tracks, roles, custom, onChange }: {
                   {own ? (
                     <p className="truncate text-xs text-muted-foreground">Nei titoli: {own.words.join(', ')}</p>
                   ) : (
-                    <p className="text-xs text-muted-foreground">Ruolo già pronto (tech e business)</p>
+                    <p className="text-xs text-muted-foreground">Ruolo già pronto</p>
                   )}
                 </div>
                 {own && (
