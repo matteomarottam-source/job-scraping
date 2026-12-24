@@ -1,7 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { type Assessment, type Facts, type ScorePrefs, bestTier, daysSince, localToday, scoreFacts } from './score.ts'
+import {
+  type Assessment, type Facts, type ScorePrefs, bandOf, bestTier, daysSince, localToday, scoreFacts, visaFree,
+} from './score.ts'
 
 // Same file as tests/test_score_cases.py: Python wrote the expected results, TypeScript must match them.
 interface Cases {
@@ -53,8 +55,17 @@ describe('dates', () => {
 
 it('picks the best tier, with Europe as A only when no country is known', () => {
   const p = data.prefs.default
-  expect(bestTier(['US', 'IT'], false, p)).toBe('C') // C ranks before IT, as in location.py
+  expect(bestTier(['US', 'IT'], false, p)).toBe('IT') // home ranks before a country not chosen, as in location.py
   expect(bestTier([], true, p)).toBe('A')
   expect(bestTier(['US'], true, p)).toBe('C')
   expect(bestTier([], false, p)).toBe('?')
+  const abroad = data.prefs.abroad
+  expect(bestTier(['US'], false, abroad)).toBe('B') // chosen, but needs a visa
+  expect(bestTier(['US', 'DE'], false, abroad)).toBe('A')
+})
+
+it('knows where an EU citizen needs no visa, and puts the score in a band', () => {
+  expect(visaFree('CH', 'IT') && visaFree('IT', 'IT') && !visaFree('US', 'IT') && !visaFree('DE', 'US')).toBe(true)
+  expect([90, 85, 84, 70, 69, 50, 49, 0].map((s) => bandOf(s).key))
+    .toEqual(['top', 'top', 'good', 'good', 'maybe', 'maybe', 'weak', 'weak'])
 })

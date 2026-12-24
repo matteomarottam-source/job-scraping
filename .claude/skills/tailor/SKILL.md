@@ -145,7 +145,16 @@ vedono ma non vengono copiate. Stessa regola per `outreach.md`.
 - Variante email breve per un indirizzo trovato dall'utente.
 
 ### 8. Report → `DIR/report.md` (in italiano)
-- Sintesi: punteggio del tool, una tua valutazione da 0 a 100 della compatibilità e il motivo.
+- Sintesi: il punteggio dell'app (`score` nel database) e se regge. L'utente vede **un solo
+  numero**: non dare un tuo voto da 0 a 100. Scrivi "Il punteggio 72 regge perché..." oppure "Il
+  punteggio 72 è troppo alto (o basso) perché...", con il motivo concreto preso dall'annuncio
+  (iscrizione obbligatoria, anni chiesti, visto, ruolo diverso da quello che dice il titolo...).
+  Il punteggio misura quanto l'offerta è *realistica* per l'utente: affinità del ruolo **e**
+  possibilità concreta di ottenerla (visto, requisiti, date).
+- Se il punteggio non regge, aggiungi una riga a `HOME/data/score_feedback.jsonl` (crea il file se
+  manca; una riga JSON per offerta, mai riscrivere quelle già presenti):
+  `{"id": <id>, "date": "AAAA-MM-GG", "score": <punteggio dell'app>, "fair": <dove dovrebbe stare, 0-100>, "why": "<motivo in una frase>"}`.
+  Serve solo a ritarare le regole dell'app, l'utente non lo vede nell'elenco.
 - Tabella requisito → evidenza (id) / lacuna.
 - Lacune e come gestirle con onestà (lettera, colloquio, progetto del portfolio).
 - Segnali d'allarme.

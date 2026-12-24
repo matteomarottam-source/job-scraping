@@ -6,6 +6,7 @@ import {
   ArrowDown, ArrowUp, Briefcase, Check, CheckCircle2, Download, FileSignature, FileUp, HardDrive, Heart, Loader2, LogOut,
   MapPin, MessageCircleQuestion, Pencil, Plus, RotateCcw, Save, Terminal, ThumbsUp, Upload, UserRound, X,
 } from 'lucide-react'
+import { visaFree } from '@shared/score'
 import type { AgentInfo, CustomRole, LevelPref, Place, Prefs, SettingsData } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -342,16 +343,21 @@ function PrefsForm({ data }: { data: SettingsData }) {
             </>
           ) : (
             <>
-              <Field label="Paesi dove vuoi lavorare" hint="Valgono di più nel punteggio.">
-                <CountryPicker value={p.countries.first} onChange={(first) => set('countries', { ...p.countries, first })} />
+              <Field label="Paesi in cui cercare"
+                hint="Dove ti serve un visto l’offerta resta sotto quelle senza visto, a meno che l’azienda non dica di offrirlo.">
+                <CountryPicker value={p.countries.first} onChange={(first) => set('countries', {
+                  ...p.countries, first, favorites: p.countries.favorites.filter((c) => first.includes(c)),
+                })} />
+                <VisaNote countries={p.countries.first} home={p.countries.home} />
               </Field>
-              <Field label="Vanno bene anche (serve un visto)">
-                <CountryPicker compact value={p.countries.also} exclude={p.countries.first}
-                  onChange={(also) => set('countries', { ...p.countries, also })} />
+              <Field label="I tuoi preferiti (facoltativo)"
+                hint={`Fino a ${MAX_FAVORITES} tra quelli scelti: qualche punto in più, e li cerco per primi.`}>
+                <CountryPicker compact value={p.countries.favorites} only={p.countries.first}
+                  onChange={(favorites) => favorites.length <= MAX_FAVORITES && set('countries', { ...p.countries, favorites })} />
               </Field>
             </>
           )}
-          <Field label="Il tuo paese" hint="Le offerte qui valgono sempre, anche se non è tra i paesi scelti.">
+          <Field label="Il tuo paese" hint="Le offerte qui valgono sempre. Dice anche dove ti serve un visto per lavorare.">
             <select
               value={p.countries.home}
               onChange={(e) => set('countries', { ...p.countries, home: e.target.value })}
@@ -741,11 +747,26 @@ function Chips({ options, value, onChange, single }: {
   )
 }
 
-function CountryPicker({ value, onChange, exclude = [], compact }: {
-  value: string[]; onChange: (v: string[]) => void; exclude?: string[]; compact?: boolean
+const MAX_FAVORITES = 5
+
+/** Which of the chosen countries need a visa, worked out from the user's own country. */
+function VisaNote({ countries, home }: { countries: string[]; home: string }) {
+  if (!countries.length) return null
+  const need = countries.filter((c) => !visaFree(c, home)).sort(byName)
+  return (
+    <p className="text-xs text-muted-foreground">
+      {need.length
+        ? `Ti serve un visto per: ${need.map(countryName).join(', ')}.`
+        : 'In tutti questi paesi puoi lavorare senza visto.'}
+    </p>
+  )
+}
+
+function CountryPicker({ value, onChange, exclude = [], only, compact }: {
+  value: string[]; onChange: (v: string[]) => void; exclude?: string[]; only?: string[]; compact?: boolean
 }) {
   const [open, setOpen] = useState(!compact)
-  const options = COUNTRY_OPTIONS.filter((c) => !exclude.includes(c)).sort(byName)
+  const options = (only ?? COUNTRY_OPTIONS).filter((c) => !exclude.includes(c)).sort(byName)
   const allEu = EU.every((c) => value.includes(c) || exclude.includes(c))
   return (
     <div className="grid gap-2">
@@ -753,7 +774,7 @@ function CountryPicker({ value, onChange, exclude = [], compact }: {
         {value.length === 0 && <span className="text-sm text-muted-foreground">Nessuno</span>}
         {value.length > 0 && <span className="text-sm">{value.length > 6 ? `${value.length} paesi` : [...value].sort(byName).map(countryName).join(', ')}</span>}
         <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>{open ? 'Chiudi' : 'Scegli'}</Button>
-        {open && !exclude.length && (
+        {open && !exclude.length && !only && (
           <Button variant="ghost" size="sm" onClick={() => onChange(allEu ? value.filter((c) => !EU.includes(c)) : [...new Set([...value, ...EU])])}>
             {allEu ? 'Togli l’UE' : 'Tutta l’UE'}
           </Button>

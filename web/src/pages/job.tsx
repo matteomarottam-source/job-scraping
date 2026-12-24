@@ -369,7 +369,8 @@ function Description({ text }: { text: string }) {
 }
 
 function Posting({ job }: { job: JobDetail }) {
-  const points = (r: string) => /^([+-]\d+)\s+(.*)$/.exec(r)
+  // "+30 tirocinio", and the ceiling line "max 40: serve il visto (US)", shown as "≤40"
+  const points = (r: string) => /^([+-]\d+)\s+(.*)$/.exec(r) ?? /^max (\d+): (.*)$/.exec(r)?.map((x, i) => (i === 1 ? `≤${x}` : x))
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <div className="min-w-0">
@@ -399,7 +400,7 @@ function Posting({ job }: { job: JobDetail }) {
             <ul className="space-y-2 text-sm">
               {job.reasons.map((r) => {
                 const m = points(r)
-                const neg = m?.[1].startsWith('-')
+                const neg = m?.[1].startsWith('-') || m?.[1].startsWith('≤')
                 return (
                   <li key={r} className="flex gap-3">
                     <span className={cn('tabular w-9 shrink-0 text-right font-semibold', neg ? 'text-destructive' : 'text-primary-strong')}>

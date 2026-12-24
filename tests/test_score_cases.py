@@ -32,6 +32,11 @@ PREFS = {
         "sectors": {"love": [], "like": ["ai", "finance"]}, "start_year": 2027, "duration_months": 6,
         "skills": ["python", "sql", "spark", "docker", "aws", "react", "java", "excel"],
     }),
+    # Going abroad: a few favourites, the USA and Japan too (they need a visa).
+    "abroad": prefs.from_dict({
+        "countries": {"first": [*prefs.EU_EEA_CH, "US", "JP"], "favorites": ["DE", "US"], "home": "IT"},
+        "levels": ["internship", "graduate"], "start_year": 2027,
+    }),
     # No home country, Switzerland as tier B.
     "homeless": prefs.from_dict({"countries": {"first": ["ES"], "also": ["CH"], "home": ""}}),
     # Not an engineer: a nurse near Ragusa or in Turin, Italian only, with experience, no night shifts.
@@ -96,6 +101,14 @@ def _facts():
         {"countries": ["US"], "langs_required": ["es", "fr"], "langs_strict": []},
         {"contracts": ["permanent"], "hours": ["full_time"]},
         {"shifts": True},
+        {"level": "unknown"},
+        {"countries": ["US"], "visa_offered": True},
+        {"countries": ["JP"]}, {"countries": ["PH"]},
+        {"countries": [], "remote": True},
+        {"no_grads": True}, {"senior_desc": True},
+        {"grad_from": 20272}, {"grad_from": 20262}, {"grad_from": 20281, "enrolled_only": True},
+        {"title_tech": ["java"]}, {"title_tech": ["python", "kotlin"]},
+        {"countries": ["US"], "enrolled_only": True, "years_exp": 3},
     ]
     # Postings for someone who is not an engineer: their own roles, towns, contracts and shifts.
     nurse = replace(base, title="Infermiere di reparto", track="other", tracks=[], level="unknown",
@@ -167,18 +180,23 @@ def test_cases_reach_every_outcome():
                         "annuncio in giapponese", "annuncio in coreano", "chiede coreano", "chiede tedesco",
                         "chiede spagnolo", "chiede portoghese"}
     reasons = " | ".join(r for c in data["cases"] for r in c["expected"]["reasons"])
-    for bit in ("+18 junior", "+30 tirocinio", "+28 graduate", "-15 working", "zona A", "zona B",
-                "zona IT", "zona ?", "competenze tue", "+10 settore che ami (sport)", "settore che ti piace", "+5 AI lab",
-                "-5 solo per studenti", "-20 richiede PhD", "-20 chiede", "-5 chiede 2", "-10 lingua",
-                "+3 lingua", "-10 niente visto", "-30 non retribuito", "+3 parla del", "+3 durata",
-                "-5 annuncio vecchio", "-10 niente descrizione", "+28 livello adatto", "+15 ruolo senior",
-                "+20 zona Ragusa", "+20 zona Torino", "+10 da remoto", "ruolo Infermiera", "ruolo Coordinatrice",
-                "+5 contratto", "-15 contratto", "-10 orario", "-15 turni di notte", "-5 chiede 4"):
+    for bit in ("+18 junior", "+30 tirocinio", "+28 graduate", "+15 niente visto", "competenze tue",
+                "+6 settore che ami (sport)", "settore che ti piace", "+3 AI lab", "-10 lingua", "+3 lingua",
+                "-30 non retribuito", "+3 parla del", "+3 durata", "-5 annuncio vecchio", "-10 annuncio di oltre",
+                "+28 livello adatto", "+15 ruolo senior", "+15 zona Ragusa", "+15 zona Torino", "+8 da remoto",
+                "ruolo Infermiera", "ruolo Coordinatrice", "+5 contratto", "-15 contratto", "-10 orario",
+                "-15 turni di notte", "-5 chiede 1", "+8 visto offerto", "+5 paese preferito", "+5 paese non indicato",
+                "+5 da remoto, paese", "-15 tecnologia nel titolo",
+                # ceilings, and two of them at once
+                "max ", "serve il visto (", "l'annuncio non lo offre", "anche se l'azienda", "ancora iscritto",
+                "laurearsi dal autunno 2027", "richiede un dottorato", "esclude neolaureati", "profilo senior",
+                "anni di esperienza", "paese non chiaro", "niente descrizione", "non dice che è per junior", "; "):
         assert bit in reasons, bit
     flags = " | ".join(f for c in data["cases"] for f in c["expected"]["flags"])
-    for bit in ("Italia", "serve visto?", "remoto", "estate 2027", "(lo parli)", "pubblicata", "turni di notte",
-                "lavoro su turni", "tempo indeterminato", "part-time", "Ragusa"):
+    for bit in ("Italia", "serve il visto", "visto offerto", "nessuna sponsorship visto", "remoto", "estate 2027",
+                "(lo parli)", "pubblicata", "turni di notte", "lavoro su turni", "tempo indeterminato", "part-time",
+                "Ragusa", "laurea dal", "PhD", "non per neolaureati", "livello senior", "richiede iscrizione"):
         assert bit in flags, bit
     assert "DE" in {f for c in data["cases"] for f in c["expected"]["flags"]}  # home country other than Italy
     scores = {c["expected"]["score"] for c in data["cases"] if not c["expected"]["rejected"]}
-    assert {0, 100} <= scores  # both ends of the scale are clamped
+    assert 100 in scores and min(scores) <= 2  # the top is clamped, ceilings reach the bottom

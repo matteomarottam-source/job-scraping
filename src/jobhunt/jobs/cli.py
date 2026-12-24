@@ -134,7 +134,7 @@ def cmd_collect(args) -> int:
 
     p = load_prefs()
     roles = [r for r in p.roles if r in TRACKS]
-    germany = "DE" in {*p.countries.first, *p.countries.also, p.countries.home, *(pl.country for pl in p.places)}
+    germany = "DE" in {*p.countries.first, p.countries.home, *(pl.country for pl in p.places)}
     if args.only in (None, "bundesagentur") and roles and germany and "bundesagentur" in search_yaml:
         print(f"Bundesagentur (Germania): ricerche per {len(roles)} ruoli")
 
